@@ -909,14 +909,24 @@ export interface DashboardOverview {
 }
 
 export type BillingDocumentType = 'QUOTE' | 'INVOICE'
-export type BillingDocumentStatus = 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'PAID' | 'CANCELLED'
+export type BillingDocumentStatus = 'DRAFT' | 'SENT' | 'VALIDATED' | 'ACCEPTED' | 'REJECTED' | 'PAID' | 'CANCELLED'
 
 export interface BillingLineDto {
-  id: number
+  id: number | null
   description: string
   quantity: number
   unitPrice: number
   amount: number
+}
+
+export interface BillingDocumentHistoryDto {
+  id: number | null
+  event: string
+  statusBefore: BillingDocumentStatus | null
+  statusAfter: BillingDocumentStatus | null
+  comment: string | null
+  actor: string | null
+  createdAt: string
 }
 
 export interface BillingLineRequest {
@@ -959,6 +969,27 @@ export interface BillingDocumentDto {
   frozen: boolean
   generatedInvoiceId: number | null
   generatedInvoiceNumber: string | null
+  duplicatedFromId: number | null
+  duplicatedFromNumber: string | null
+  duplicatedToId: number | null
+  duplicatedToNumber: string | null
+  rejectionComment: string | null
+  rejectedAt: string | null
+  history: BillingDocumentHistoryDto[]
+  lines: BillingLineDto[]
+}
+
+export interface PublicBillingDto {
+  number: string
+  type: BillingDocumentType
+  status: BillingDocumentStatus
+  issueDate: string
+  clientName: string | null
+  vatRate: number
+  discount: number
+  totalHt: number
+  totalTtc: number
+  rejectionComment: string | null
   lines: BillingLineDto[]
 }
 

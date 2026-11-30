@@ -32,6 +32,8 @@ import { NoteFraisList } from './pages/NoteFraisList'
 import { Holidays } from './pages/Holidays'
 import { Facturation } from './pages/Facturation'
 import { Billing } from './pages/Billing'
+import { PublicInvoice } from './pages/PublicInvoice'
+import { PublicQuote } from './pages/PublicQuote'
 import { PaymentSettings } from './pages/PaymentSettings'
 import { LeaveBalances } from './pages/LeaveBalances'
 import { LeaveSettings } from './pages/LeaveSettings'
@@ -51,6 +53,8 @@ import { NotFound } from './pages/NotFound'
 
 const router = createBrowserRouter(
   [
+    { path: '/facture-publique/:token', element: <PublicInvoice /> },
+    { path: '/devis-public/:token', element: <PublicQuote /> },
     {
       element: <PublicOnlyRoute />,
       children: [

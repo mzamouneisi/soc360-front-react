@@ -496,6 +496,15 @@ describe('Unavailability', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Nouvelle indisponibilité' }))
     fireEvent.change(screen.getByTitle('Collaborateur'), { target: { value: '1' } })
     fireEvent.change(screen.getByPlaceholderText(/Motif, remarques/), { target: { value: 'Congés' } })
+    const start = nextWeekdayInputValue(5)
+    fireEvent.change(
+      document.querySelector('#Unavailability\\.du')?.parentElement?.querySelector('input') as HTMLInputElement,
+      { target: { value: start } },
+    )
+    fireEvent.change(
+      document.querySelector('#Unavailability\\.au')?.parentElement?.querySelector('input') as HTMLInputElement,
+      { target: { value: start } },
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Créer' }))
 
     await waitFor(() => expect(createMock).toHaveBeenCalled())
@@ -603,7 +612,9 @@ describe('Unavailability', () => {
       ?.parentElement?.querySelector('input') as HTMLInputElement
     const endInput = document.querySelector('#Unavailability\\.au')
       ?.parentElement?.querySelector('input') as HTMLInputElement
-    fireEvent.change(endInput, { target: { value: startInput.value } })
+    const start = nextWeekdayInputValue(5)
+    fireEvent.change(startInput, { target: { value: start } })
+    fireEvent.change(endInput, { target: { value: start } })
 
     const dayPart = (await screen.findByText('Demi-journée')).parentElement
       ?.querySelector('select') as HTMLSelectElement
@@ -726,8 +737,9 @@ describe('Unavailability', () => {
       ?.parentElement?.querySelector('input') as HTMLInputElement
     const endInput = document.querySelector('#Unavailability\\.au')
       ?.parentElement?.querySelector('input') as HTMLInputElement
-    fireEvent.change(startInput, { target: { value: '2026-11-06' } })
-    fireEvent.change(endInput, { target: { value: '2026-11-09' } })
+    const start = nextWeekdayInputValue(5)
+    fireEvent.change(startInput, { target: { value: start } })
+    fireEvent.change(endInput, { target: { value: addDaysInputValue(start, 3) } })
     fireEvent.click(screen.getByRole('button', { name: 'Créer' }))
 
     await waitFor(() => expect(createMock).toHaveBeenCalled())
@@ -756,6 +768,15 @@ describe('Unavailability', () => {
     renderPage()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Nouvelle indisponibilité' }))
+    const start = nextWeekdayInputValue(5)
+    fireEvent.change(
+      document.querySelector('#Unavailability\\.du')?.parentElement?.querySelector('input') as HTMLInputElement,
+      { target: { value: start } },
+    )
+    fireEvent.change(
+      document.querySelector('#Unavailability\\.au')?.parentElement?.querySelector('input') as HTMLInputElement,
+      { target: { value: start } },
+    )
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Créer' })).toBeEnabled(),
     )
@@ -862,6 +883,15 @@ describe('Unavailability', () => {
     renderPage()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Nouvelle indisponibilité' }))
+    const start = nextWeekdayInputValue(5)
+    fireEvent.change(
+      document.querySelector('#Unavailability\\.du')?.parentElement?.querySelector('input') as HTMLInputElement,
+      { target: { value: start } },
+    )
+    fireEvent.change(
+      document.querySelector('#Unavailability\\.au')?.parentElement?.querySelector('input') as HTMLInputElement,
+      { target: { value: start } },
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Créer' }))
 
     await waitFor(() => expect(createMock).toHaveBeenCalled())

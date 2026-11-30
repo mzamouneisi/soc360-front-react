@@ -4,6 +4,7 @@ import type {
   BillingSendHistoryDto,
   CreateBillingDocumentRequest,
   GeneratableMonthDto,
+  PublicBillingDto,
   UpdateBillingDocumentRequest,
 } from './types'
 
@@ -25,7 +26,6 @@ export const billingApi = {
     api.get<{ recipient: string; subject: string; body: string }>(`/billing/${id}/send-preview`),
   send: (id: number) => api.post<BillingDocumentDto>(`/billing/${id}/send`, {}),
   sendHistory: (id: number) => api.get<BillingSendHistoryDto[]>(`/billing/${id}/sends`),
-  validateQuote: (id: number) => api.post<BillingDocumentDto>(`/billing/${id}/validate`, {}),
   duplicate: (id: number) => api.post<BillingDocumentDto>(`/billing/${id}/duplicate`, {}),
   generateMonths: (socId?: number | null) => {
     const params = new URLSearchParams()
@@ -39,4 +39,16 @@ export const billingApi = {
     if (overwrite) params.set('overwrite', 'true')
     return api.post<BillingDocumentDto[]>(`/billing/generate-monthly?${params.toString()}`, {})
   },
+}
+
+export const publicBillingApi = {
+  get: (token: string) => api.get<PublicBillingDto>(`/public/billing/${token}`),
+  access: (token: string, code: string) =>
+    api.post<PublicBillingDto>(`/public/billing/${token}/access`, { code }),
+  validate: (token: string, code?: string) =>
+    api.post<PublicBillingDto>(`/public/billing/${token}/validate`, code == null ? {} : { code }),
+  reject: (token: string, code: string, comment: string) =>
+    api.post<PublicBillingDto>(`/public/billing/${token}/reject`, { code, comment }),
+  pay: (token: string, code?: string) =>
+    api.post<PublicBillingDto>(`/public/billing/${token}/pay`, code == null ? {} : { code }),
 }

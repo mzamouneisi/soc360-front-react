@@ -12,6 +12,8 @@ export type DialogOptions = {
   danger?: boolean
   /** Contenu riche optionnel affiché à la place du message texte. */
   messageNode?: ReactNode
+  /** Pour un prompt : affiche une zone de texte multiligne au lieu d'un champ simple. */
+  multiline?: boolean
 }
 
 type DialogMode = 'alert' | 'confirm' | 'prompt'
@@ -144,7 +146,8 @@ export function DialogHost() {
       if (event.key === 'Escape') {
         settle(request.mode === 'alert' ? true : request.mode === 'confirm' ? false : null)
       }
-      if (event.key === 'Enter' && request.mode === 'prompt') {
+      if (event.key === 'Enter' && request.mode === 'prompt'
+          && (!request.options.multiline || event.ctrlKey || event.metaKey)) {
         settle(inputValue)
       }
     }
@@ -200,7 +203,17 @@ export function DialogHost() {
           {options.messageNode ?? (
             <p id="dialog-message" className="whitespace-pre-line text-sm leading-relaxed text-gray-700">{message}</p>
           )}
-          {mode === 'prompt' && (
+          {mode === 'prompt' && (options.multiline ? (
+            <textarea
+              id="dialog-textarea"
+              autoFocus
+              rows={4}
+              value={inputValue}
+              onChange={(event) => setInputValue(event.target.value)}
+              placeholder={tr('dialog.input')}
+              className="mt-4 w-full resize-y rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+            />
+          ) : (
             <input
               id="dialog-input"
               autoFocus
@@ -209,7 +222,7 @@ export function DialogHost() {
               placeholder={tr('dialog.input')}
               className="mt-4 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
             />
-          )}
+          ))}
         </div>
 
         <div className="flex items-center justify-end gap-3 border-t border-gray-100 px-6 py-4">

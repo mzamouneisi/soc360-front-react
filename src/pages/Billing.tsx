@@ -1,5 +1,5 @@
 import { tr } from '../i18n/translate'
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { billingApi } from '../api/billing'
 import { activitiesApi } from '../api/activities'
@@ -14,9 +14,22 @@ import { Card, Field, Input, RefreshButton, Select, Textarea, Button, IconButton
 import { MonthPicker } from '../components/MonthPicker'
 import { EmptyState, ErrorBlock, LoadingBlock, Modal, PageHeader, Table } from '../components/data'
 import { dialog } from '../components/dialog'
+import { BILLING_STATUS_LABELS, billingStatusBadgeClass } from '../lib/billingStatus'
 import type { BillingDocumentDto, BillingDocumentStatus, BillingDocumentType, BillingLineRequest, BillingSendHistoryDto, ClientDto } from '../api/types'
 
 interface LineForm { description: string; quantity: string; unitPrice: string }
+
+const WORKFLOW_EVENT_LABELS: Record<string, string> = {
+  CREATED: 'Créé',
+  UPDATED: 'Modifié',
+  STATUS_CHANGED: 'Statut modifié',
+  SENT: 'Envoyé',
+  VALIDATED: 'Validé',
+  REJECTED: 'Rejeté',
+  PAID: 'Payé',
+  DUPLICATED: 'Dupliqué',
+  INVOICED: 'Facturé',
+}
 
 export function Billing() {
   const { user } = useAuth()
@@ -149,7 +162,17 @@ export function Billing() {
   const [editLines, setEditLines] = useState<LineForm[]>([])
   const [result, setResult] = useState<{ doc: BillingDocumentDto; kind: 'invoice' | 'duplicate' } | null>(null)
   const [switchToResult, setSwitchToResult] = useState(true)
+  // Document à ouvrir après fermeture d'une popup de résultat (facture générée / duplication).
+  const [pendingOpen, setPendingOpen] = useState<BillingDocumentDto | null>(null)
   const locked = viewing?.frozen === true
+
+  // Ferme d'abord le devis puis ouvre le document cible dans une nouvelle popup.
+  useEffect(() => {
+    if (!pendingOpen) return
+    openView(pendingOpen)
+    setPendingOpen(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingOpen])
 
   function resetForm() {
     setForm({ type: 'QUOTE', projectId: '', activityId: '', clientId: '', missionLabel: '', notes: '', discount: '', vatRate: defaultVatRate, status: 'DRAFT' })
@@ -242,22 +265,6 @@ export function Billing() {
     }
   }
 
-  async function openPdf(doc: BillingDocumentDto) {
-    const target = window.open('', '_blank')
-    try {
-      const url = await billingApi.pdfUrl(doc.id)
-      if (target) {
-        target.location.href = url
-      } else {
-        window.open(url, '_blank', 'noopener,noreferrer')
-      }
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
-    } catch (err) {
-      target?.close()
-      void dialog.error(err instanceof ApiError ? err.message : tr('common.unexpectedError'))
-    }
-  }
-
   function closeSend() {
     setSendDoc(null)
     setSendPreview(null)
@@ -289,6 +296,7 @@ export function Billing() {
       setData((prev) => (prev ? prev.map((d) => (d.id === updated.id ? updated : d)) : [updated]))
       if (viewing?.id === updated.id) {
         setViewing(updated)
+        setEditStatus(updated.status)
         setSendHistory(await billingApi.sendHistory(updated.id))
       }
       dialog.success('Document envoyé au client')
@@ -326,7 +334,6 @@ export function Billing() {
           unitPrice: Number(l.unitPrice) || 0,
         }))
       const updated = await billingApi.update(viewing.id, {
-        status: editStatus,
         activityId: editActivityId ? Number(editActivityId) : null,
         vatRate: normalizeVatRate(editVat, socVatRate(selectedSoc)),
         discount: Number(editDiscount) || 0,
@@ -381,27 +388,13 @@ export function Billing() {
     }
   }
 
-  async function handleValidateQuote(doc: BillingDocumentDto) {
-    const ok = await dialog.confirm('Valider ce devis ? Il ne sera plus modifiable.', {
-      okLabel: 'Valider',
-    })
-    if (!ok) return
-    try {
-      const updated = await billingApi.validateQuote(doc.id)
-      setData((prev) => (prev ? prev.map((d) => (d.id === updated.id ? updated : d)) : [updated]))
-      setViewing(updated)
-      dialog.success?.('Devis validé')
-    } catch (err) {
-      void dialog.error(err instanceof ApiError ? err.message : tr('common.unexpectedError'))
-    }
-  }
-
   async function handleDuplicate(doc: BillingDocumentDto) {
     try {
       const copy = await billingApi.duplicate(doc.id)
       setData((prev) => (prev ? [copy, ...prev] : [copy]))
-      setSwitchToResult(true)
-      setResult({ doc: copy, kind: 'duplicate' })
+      // Ferme le document courant puis ouvre la copie (nouveau numéro).
+      setViewing(null)
+      setPendingOpen(copy)
     } catch (err) {
       void dialog.error(err instanceof ApiError ? err.message : tr('common.unexpectedError'))
     }
@@ -417,8 +410,13 @@ export function Billing() {
 
   function handleResultConfirm() {
     if (!result) return
-    if (switchToResult) openView(result.doc)
+    const target = switchToResult ? result.doc : null
     setResult(null)
+    if (target) {
+      // Ferme la form courante (devis) puis ouvre la facture générée dans une popup.
+      setViewing(null)
+      setPendingOpen(target)
+    }
   }
 
   return (
@@ -490,6 +488,18 @@ export function Billing() {
           columns={[
             { key: 'number', label: 'Numéro', render: (d) => <span id={`Billing.row.${d.id}.number`}>{d.number}</span> },
             { key: 'type', label: 'Type', render: (d) => <span id={`Billing.row.${d.id}.type`}>{d.type === 'QUOTE' ? 'Devis' : 'Facture'}</span> },
+            {
+              key: 'status',
+              label: 'Statut',
+              render: (d) => (
+                <span
+                  id={`Billing.row.${d.id}.status`}
+                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${billingStatusBadgeClass(d.status)}`}
+                >
+                  {BILLING_STATUS_LABELS[d.status]}
+                </span>
+              ),
+            },
             { key: 'project', label: 'Mission', render: (d) => <span id={`Billing.row.${d.id}.project`}>{d.projectName ?? d.missionLabel ?? d.activityName ?? '—'}</span> },
             { key: 'date', label: 'Date', render: (d) => <span id={`Billing.row.${d.id}.date`}>{d.issueDate}</span> },
             { key: 'ht', label: 'HT', render: (d) => <span id={`Billing.row.${d.id}.ht`}>{d.totalHt}</span> },
@@ -501,8 +511,7 @@ export function Billing() {
               label: '',
               render: (d) => canEdit ? (
                 <div className="flex items-center gap-1">
-                  <IconButton icon="print" variant="neutral" label="Générer le PDF" id={`Billing.row.${d.id}.pdf`} onClick={(e) => { e.stopPropagation(); openPdf(d) }} />
-                  <IconButton icon="send" variant="primary" label="Envoyer par email" id={`Billing.row.${d.id}.send`} onClick={(e) => { e.stopPropagation(); openSend(d) }} />
+                  <IconButton icon="send" variant="primary" label="Envoyer par email" id={`Billing.row.${d.id}.send`} disabled={d.frozen} onClick={(e) => { e.stopPropagation(); openSend(d) }} />
                   <IconButton icon="delete" variant="danger" label="Supprimer" id={`Billing.row.${d.id}.delete`} onClick={(e) => { e.stopPropagation(); handleDelete(d) }} />
                 </div>
               ) : null,
@@ -624,14 +633,7 @@ export function Billing() {
               </Select>
             </Field>
             <Field label="Statut">
-              <Select id="Billing.form.status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as BillingDocumentStatus })}>
-                <option value="DRAFT">Brouillon</option>
-                <option value="SENT">Envoyé</option>
-                <option value="ACCEPTED">Accepté</option>
-                <option value="REJECTED">Rejeté</option>
-                <option value="PAID">Payé</option>
-                <option value="CANCELLED">Annulé</option>
-              </Select>
+              <span id="Billing.form.status" className="block py-2 text-sm font-medium text-gray-900">Brouillon</span>
             </Field>
             <Field label="TVA %">
               <Input id="Billing.form.vat" type="number" value={form.vatRate} onChange={(e) => setForm({ ...form, vatRate: e.target.value })} />
@@ -770,14 +772,9 @@ export function Billing() {
             {viewError && <p id="Billing.viewError" className="text-red-600 text-sm">{viewError}</p>}
             <div className="grid grid-cols-3 gap-2">
               <Field label="Statut">
-                <Select id="Billing.view.status" value={editStatus} disabled={locked} onChange={(e) => setEditStatus(e.target.value as BillingDocumentStatus)}>
-                  <option value="DRAFT">Brouillon</option>
-                  <option value="SENT">Envoyé</option>
-                  <option value="ACCEPTED">Accepté</option>
-                  <option value="REJECTED">Rejeté</option>
-                  <option value="PAID">Payé</option>
-                  <option value="CANCELLED">Annulé</option>
-                </Select>
+                <span id="Billing.view.status" className="block py-2 text-sm font-semibold text-gray-900">
+                  {BILLING_STATUS_LABELS[editStatus]}
+                </span>
               </Field>
               <Field label="TVA %">
                 <Input id="Billing.view.vat" type="number" value={editVat} disabled={locked} onChange={(e) => setEditVat(e.target.value)} />
@@ -786,6 +783,12 @@ export function Billing() {
                 <Input id="Billing.view.discount" type="number" min="0" max="100" value={editDiscount} disabled={locked} onChange={(e) => setEditDiscount(e.target.value)} />
               </Field>
             </div>
+            {viewing.status === 'REJECTED' && viewing.rejectionComment && (
+              <div id="Billing.view.rejection" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                <p id="Billing.view.rejection.title" className="font-medium">Motif du rejet</p>
+                <p id="Billing.view.rejection.comment">{viewing.rejectionComment}</p>
+              </div>
+            )}
             <Field label="Mission" id="Billing.view.activity.label">
               <Select id="Billing.view.activity" value={editActivityId} disabled={locked} onChange={(e) => setEditActivityId(e.target.value)}>
                 <option value="">—</option>
@@ -892,6 +895,28 @@ export function Billing() {
                 )}
               </ul>
             </div>
+            <div id="Billing.view.history" className="rounded-lg border border-gray-200 p-3 text-sm">
+              <div className="flex items-center justify-between">
+                <span id="Billing.view.history.title" className="font-medium text-gray-700">Historique du document</span>
+                <span id="Billing.view.history.count" className="text-xs text-gray-500">{viewing.history.length} événement(s)</span>
+              </div>
+              <ul className="mt-2 space-y-1">
+                {viewing.history.map((entry, index) => (
+                  <li
+                    key={entry.id ?? `${entry.event}-${index}`}
+                    id={entry.id != null ? `Billing.view.history.${entry.id}` : `Billing.view.history.${index}`}
+                    className="text-xs text-gray-600"
+                  >
+                    {formatDateTime(entry.createdAt)} — {WORKFLOW_EVENT_LABELS[entry.event] ?? entry.event}
+                    {entry.actor ? ` — ${entry.actor}` : ''}
+                    {entry.comment ? ` — ${entry.comment}` : ''}
+                  </li>
+                ))}
+                {viewing.history.length === 0 && (
+                  <li id="Billing.view.history.empty" className="text-xs text-gray-400">Aucun événement</li>
+                )}
+              </ul>
+            </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-2">
                 {viewing.type === 'QUOTE' && viewing.generatedInvoiceId != null && (
@@ -904,18 +929,22 @@ export function Billing() {
                     Voir le devis
                   </Button>
                 )}
-                {viewing.type === 'QUOTE' && canEdit && !viewing.validated && viewing.generatedInvoiceId == null && (
-                  <Button type="button" id="Billing.view.validate" variant="green" onClick={() => void handleValidateQuote(viewing)}>
-                    Valider le devis
+                {viewing.duplicatedFromId != null && (
+                  <Button type="button" id="Billing.view.openMother" variant="neutral" onClick={() => void openLinked(viewing.duplicatedFromId as number)}>
+                    {viewing.type === 'INVOICE' ? 'Voir la facture mère' : "Voir le devis d'origine"}
                   </Button>
                 )}
-                {viewing.type === 'QUOTE' && canEdit && viewing.validated && viewing.generatedInvoiceId == null && (
-                  <Button type="button" id="Billing.view.convert" onClick={() => handleConvertToInvoice(viewing)}>Créer facture</Button>
+                {viewing.duplicatedToId != null && (
+                  <Button type="button" id="Billing.view.openDuplicate" variant="neutral" onClick={() => void openLinked(viewing.duplicatedToId as number)}>
+                    {viewing.type === 'INVOICE' ? 'Voir la facture dupliquée' : 'Voir la copie'}
+                  </Button>
+                )}
+                {viewing.type === 'QUOTE' && canEdit && viewing.status === 'VALIDATED' && viewing.generatedInvoiceId == null && (
+                  <Button type="button" id="Billing.view.convert" onClick={() => handleConvertToInvoice(viewing)}>Générer facture</Button>
                 )}
               </div>
               <div className="flex flex-wrap gap-2 ml-auto">
-                <IconButton icon="print" variant="neutral" label="Générer le PDF" id="Billing.view.pdf" onClick={() => openPdf(viewing)} />
-                <IconButton icon="send" variant="primary" label="Envoyer par email" id="Billing.view.send" onClick={() => openSend(viewing)} />
+                <IconButton icon="send" variant="primary" label="Envoyer par email" id="Billing.view.send" disabled={locked} onClick={() => openSend(viewing)} />
                 {canEdit && (
                   <IconButton icon="copy" variant="neutral" label="Dupliquer" id="Billing.view.duplicate" onClick={() => void handleDuplicate(viewing)} />
                 )}

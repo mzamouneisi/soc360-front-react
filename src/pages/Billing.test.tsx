@@ -3,13 +3,15 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Billing } from './Billing'
 import type { ActivityDto, BillingDocumentDto } from '../api/types'
 
-const { createMock, listMock, activitiesMock, validateMock, duplicateMock, clientsMock } = vi.hoisted(() => ({
+const { createMock, listMock, activitiesMock, duplicateMock, clientsMock, sendPreviewMock, sendMock, getByIdMock } = vi.hoisted(() => ({
   createMock: vi.fn(),
   listMock: vi.fn().mockResolvedValue([]),
   activitiesMock: vi.fn().mockResolvedValue([]),
-  validateMock: vi.fn(),
   duplicateMock: vi.fn(),
   clientsMock: vi.fn().mockResolvedValue([]),
+  sendPreviewMock: vi.fn(),
+  sendMock: vi.fn(),
+  getByIdMock: vi.fn(),
 }))
 
 vi.mock('../auth/AuthContext', () => ({
@@ -62,10 +64,11 @@ vi.mock('../api/billing', () => ({
     generateMonths: vi.fn().mockResolvedValue([]),
     sendHistory: vi.fn().mockResolvedValue([]),
     create: createMock,
-    validateQuote: validateMock,
     duplicate: duplicateMock,
-    getById: vi.fn(),
+    getById: getByIdMock,
     pdfUrl: vi.fn().mockResolvedValue('blob:preview'),
+    sendPreview: sendPreviewMock,
+    send: sendMock,
   },
 }))
 
@@ -130,6 +133,13 @@ const quote: BillingDocumentDto = {
   frozen: false,
   generatedInvoiceId: null,
   generatedInvoiceNumber: null,
+  duplicatedFromId: null,
+  duplicatedFromNumber: null,
+  duplicatedToId: null,
+  duplicatedToNumber: null,
+  rejectionComment: null,
+  rejectedAt: null,
+  history: [],
   lines: [{ id: 1, description: 'Prestation', quantity: 1, unitPrice: 100, amount: 100 }],
 }
 
@@ -222,25 +232,86 @@ describe('Billing — TVA par défaut', () => {
     expect(labels).not.toContain('Congé payé')
   })
 
-  it('valide un devis et affiche le bouton de création de facture', async () => {
-    listMock.mockResolvedValue([quote])
-    validateMock.mockResolvedValue({ ...quote, validated: true, frozen: true })
+  it('affiche le bouton Générer la facture quand le devis est validé par le client', async () => {
+    listMock.mockResolvedValue([{ ...quote, status: 'VALIDATED', validated: true, frozen: true }])
 
     render(<Billing />)
 
     await waitFor(() => expect(document.getElementById('table.row.1')).not.toBeNull())
     fireEvent.click(document.getElementById('table.row.1') as HTMLElement)
-    expect(document.getElementById('Billing.view.validate')).not.toBeNull()
 
-    fireEvent.click(document.getElementById('Billing.view.validate') as HTMLElement)
-
-    await waitFor(() => expect(document.getElementById('Billing.view.convert')).not.toBeNull())
+    expect(document.getElementById('Billing.view.convert')).not.toBeNull()
     expect(document.getElementById('Billing.view.validate')).toBeNull()
   })
 
-  it('duplique un document et propose de basculer vers la copie', async () => {
+  it('ouvre la facture générée après « Continuer »', async () => {
+    const validatedQuote = { ...quote, status: 'VALIDATED' as const, validated: true, frozen: true, generatedInvoiceId: null }
+    listMock.mockResolvedValue([validatedQuote])
+    createMock.mockResolvedValue({
+      ...quote,
+      id: 2,
+      type: 'INVOICE',
+      number: 'INV-1',
+      validated: false,
+      frozen: false,
+      generatedInvoiceId: null,
+      parentQuoteId: 1,
+      parentQuoteNumber: quote.number,
+    })
+
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('table.row.1')).not.toBeNull())
+    fireEvent.click(document.getElementById('table.row.1') as HTMLElement)
+    fireEvent.click(document.getElementById('Billing.view.convert') as HTMLElement)
+
+    await waitFor(() => expect(document.getElementById('Billing.result.message')).not.toBeNull())
+    fireEvent.click(document.getElementById('Billing.result.confirm') as HTMLElement)
+
+    await waitFor(() => expect(document.getElementById('Billing.result.message')).toBeNull())
+    expect(await screen.findByText(/Facture - INV-1/)).toBeInTheDocument()
+    expect(document.getElementById('Billing.view.convert')).toBeNull()
+  })
+
+  it('passe le statut à Envoyé après l’envoi par email', async () => {
     listMock.mockResolvedValue([quote])
-    duplicateMock.mockResolvedValue({ ...quote, id: 2, number: 'COPY-1' })
+    sendPreviewMock.mockResolvedValue({
+      recipient: 'client@test.fr',
+      subject: 'Devis',
+      body: 'Bonjour',
+    })
+    sendMock.mockResolvedValue({
+      ...quote,
+      status: 'SENT',
+      frozen: true,
+      sendCount: 1,
+      sentToClientAt: '2026-11-27T10:00:00Z',
+    })
+
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('table.row.1')).not.toBeNull())
+    fireEvent.click(document.getElementById('table.row.1') as HTMLElement)
+    fireEvent.click(document.getElementById('Billing.view.send') as HTMLElement)
+
+    await waitFor(() => expect(document.getElementById('Billing.send.confirm')).not.toBeNull())
+    fireEvent.click(document.getElementById('Billing.send.confirm') as HTMLElement)
+
+    await waitFor(() => expect(sendMock).toHaveBeenCalledWith(1))
+    await waitFor(() => expect(document.getElementById('Billing.view.status')?.textContent).toBe('Envoyé'))
+    expect((document.getElementById('Billing.view.send') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('duplique un document et ouvre la nouvelle facture avec le lien vers la facture mère', async () => {
+    listMock.mockResolvedValue([quote])
+    getByIdMock.mockResolvedValue({ ...quote, duplicatedToId: 2, duplicatedToNumber: 'COPY-1' })
+    duplicateMock.mockResolvedValue({
+      ...quote,
+      id: 2,
+      number: 'COPY-1',
+      duplicatedFromId: 1,
+      duplicatedFromNumber: quote.number,
+    })
 
     render(<Billing />)
 
@@ -248,9 +319,12 @@ describe('Billing — TVA par défaut', () => {
     fireEvent.click(document.getElementById('table.row.1') as HTMLElement)
     fireEvent.click(document.getElementById('Billing.view.duplicate') as HTMLElement)
 
-    await waitFor(() => expect(document.getElementById('Billing.result.message')).not.toBeNull())
-    expect(document.getElementById('Billing.result.message')?.textContent).toContain('COPY-1')
-    expect((document.getElementById('Billing.result.switch') as HTMLInputElement).checked).toBe(true)
+    expect(await screen.findByText(/Devis - COPY-1/)).toBeInTheDocument()
+    expect(document.getElementById('Billing.result.message')).toBeNull()
+
+    fireEvent.click(document.getElementById('Billing.view.openMother') as HTMLElement)
+    await waitFor(() => expect(getByIdMock).toHaveBeenCalledWith(1))
+    await waitFor(() => expect(document.getElementById('Billing.view.openDuplicate')).not.toBeNull())
   })
 
   it('mission en saisie libre : client sélectionné, coordonnées affichées et enregistrées', async () => {
@@ -288,5 +362,44 @@ describe('Billing — TVA par défaut', () => {
       missionLabel: 'Audit technique',
       clientId: 7,
     }))
+  })
+
+  it('affiche le statut coloré dans la liste', async () => {
+    listMock.mockResolvedValue([
+      { ...quote, id: 1, number: 'D-1', status: 'VALIDATED' },
+      { ...quote, id: 2, number: 'F-1', type: 'INVOICE', status: 'PAID' },
+      { ...quote, id: 3, number: 'D-2', status: 'REJECTED' },
+    ])
+
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('Billing.row.1.status')).not.toBeNull())
+    expect(document.getElementById('Billing.row.1.status')).toHaveTextContent('Validée')
+    expect(document.getElementById('Billing.row.1.status')?.className).toContain('bg-green-100')
+    expect(document.getElementById('Billing.row.2.status')).toHaveTextContent('Payée')
+    expect(document.getElementById('Billing.row.2.status')?.className).toContain('bg-green-600')
+    expect(document.getElementById('Billing.row.3.status')).toHaveTextContent('Rejeté')
+    expect(document.getElementById('Billing.row.3.status')?.className).toContain('bg-red-100')
+  })
+
+  it('affiche l’historique du workflow du document', async () => {
+    listMock.mockResolvedValue([{
+      ...quote,
+      history: [
+        { id: 1, event: 'CREATED', statusBefore: null, statusAfter: 'DRAFT', comment: null, actor: 'resp', createdAt: '2026-11-27T10:00:00Z' },
+        { id: 2, event: 'SENT', statusBefore: 'DRAFT', statusAfter: 'SENT', comment: 'Envoyé à client@test.fr', actor: 'resp', createdAt: '2026-11-27T11:00:00Z' },
+      ],
+    }])
+
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('table.row.1')).not.toBeNull())
+    fireEvent.click(document.getElementById('table.row.1') as HTMLElement)
+
+    await waitFor(() => expect(document.getElementById('Billing.view.history')).not.toBeNull())
+    expect(document.getElementById('Billing.view.history.count')).toHaveTextContent('2 événement(s)')
+    expect(document.getElementById('Billing.view.history.1')).toHaveTextContent('Créé')
+    expect(document.getElementById('Billing.view.history.2')).toHaveTextContent('Envoyé')
+    expect(document.getElementById('Billing.view.history.2')).toHaveTextContent('client@test.fr')
   })
 })
