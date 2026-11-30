@@ -1,14 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { NotificationSettings } from './NotificationSettings'
+import { dialog } from '../components/dialog'
 import type { NotificationConfigDto } from '../api/types'
 
-const { listMock, collaboratorsMock, saveMock, socsMock, userMock } = vi.hoisted(() => ({
+const { listMock, collaboratorsMock, saveMock, socsMock, userMock, runMock } = vi.hoisted(() => ({
   listMock: vi.fn(),
   collaboratorsMock: vi.fn(),
   saveMock: vi.fn().mockResolvedValue({}),
   socsMock: vi.fn().mockResolvedValue([]),
   userMock: { value: { id: 1, role: 'RESPONSIBLE_SOC', socId: 5 } as Record<string, unknown> },
+  runMock: vi.fn(),
 }))
 
 vi.mock('../auth/AuthContext', () => ({
@@ -28,7 +30,7 @@ vi.mock('../api/notificationConfigs', () => ({
     list: listMock,
     save: saveMock,
     setStatus: vi.fn(),
-    run: vi.fn(),
+    run: runMock,
     remove: vi.fn(),
     executionsByConfig: vi.fn(),
   },
@@ -51,6 +53,7 @@ const config: NotificationConfigDto = {
   id: 1,
   socId: 5,
   name: 'Rappel CRA mensuel',
+  createdBy: 'resp',
   subject: 'CRA {{craPeriod}}',
   contextType: 'CRA',
   message: 'Merci de compléter votre CRA.',
@@ -98,9 +101,9 @@ function fillRequired() {
   fireEvent.change(document.getElementById('NotificationSettings.subject.input') as HTMLInputElement, {
     target: { value: 'Sujet' },
   })
-  fireEvent.change(document.getElementById('NotificationSettings.message.input') as HTMLTextAreaElement, {
-    target: { value: 'Message' },
-  })
+  const editor = document.getElementById('NotificationSettings.message.input') as HTMLDivElement
+  editor.innerHTML = 'Message'
+  fireEvent.input(editor)
 }
 
 describe('NotificationSettings', () => {
@@ -113,6 +116,78 @@ describe('NotificationSettings', () => {
     expect(await screen.findByText('Rappel CRA mensuel')).toBeInTheDocument()
     expect(screen.getByText('Jean Dupont')).toBeInTheDocument()
     expect(document.getElementById('NotificationSettings.row.1.status')).toBeInTheDocument()
+  })
+
+  it('affiche un message dédié après « Exécuter maintenant »', async () => {
+    listMock.mockResolvedValue([config])
+    collaboratorsMock.mockResolvedValue([])
+    runMock.mockResolvedValue({ status: 'SUCCESS' })
+
+    render(<NotificationSettings />)
+
+    await screen.findByText('Rappel CRA mensuel')
+    fireEvent.click(document.getElementById('NotificationSettings.row.1.run') as HTMLElement)
+
+    await waitFor(() => expect(runMock).toHaveBeenCalledWith(1))
+    expect(vi.mocked(dialog.success)).toHaveBeenCalledWith('NotificationSettings.runSuccess')
+    expect(vi.mocked(dialog.success)).not.toHaveBeenCalledWith('NotificationSettings.saved')
+  })
+
+  it('affiche l’email du collaborateur au survol dans la sélection manuelle', async () => {
+    listMock.mockResolvedValue([])
+    collaboratorsMock.mockResolvedValue(collaborators)
+
+    render(<NotificationSettings />)
+    openCreate()
+    fireEvent.click(document.getElementById('NotificationSettings.recipients.modeSpecific.input') as HTMLElement)
+
+    await waitFor(() =>
+      expect(document.getElementById('NotificationSettings.recipients.option.2')).not.toBeNull(),
+    )
+    const option = document.getElementById('NotificationSettings.recipients.option.2') as HTMLElement
+    expect(option).toHaveAttribute('title', 'j@test.fr')
+    expect(document.getElementById('NotificationSettings.recipients.option.2.email')).toHaveTextContent('j@test.fr')
+  })
+
+  it('affiche le propriétaire de la notification pour un responsable de société', async () => {
+    listMock.mockResolvedValue([config])
+    collaboratorsMock.mockResolvedValue([])
+
+    render(<NotificationSettings />)
+
+    await screen.findByText('Rappel CRA mensuel')
+    expect(document.getElementById('NotificationSettings.row.1.owner')).toHaveTextContent('resp')
+  })
+
+  it('propose une palette de mise en forme pour le message', async () => {
+    listMock.mockResolvedValue([])
+    collaboratorsMock.mockResolvedValue([])
+    const exec = vi.fn().mockReturnValue(true)
+    Object.defineProperty(document, 'execCommand', { configurable: true, writable: true, value: exec })
+
+    render(<NotificationSettings />)
+    openCreate()
+
+    expect(document.getElementById('NotificationSettings.message.toolbar')).not.toBeNull()
+    for (const control of ['title', 'bold', 'italic', 'underline', 'list', 'font', 'fontSize', 'color']) {
+      expect(document.getElementById(`NotificationSettings.message.${control}`)).not.toBeNull()
+    }
+
+    fireEvent.mouseDown(document.getElementById('NotificationSettings.message.bold') as HTMLElement)
+    fireEvent.click(document.getElementById('NotificationSettings.message.bold') as HTMLElement)
+    expect(exec).toHaveBeenCalledWith('bold', false, undefined)
+  })
+
+  it('affiche les variables réellement disponibles dans une configuration', async () => {
+    listMock.mockResolvedValue([])
+    collaboratorsMock.mockResolvedValue([])
+
+    render(<NotificationSettings />)
+    openCreate()
+
+    expect(document.getElementById('NotificationSettings.variables.list')).toHaveTextContent(
+      '{{recipientName}}, {{recipientEmail}}',
+    )
   })
 
   it('ouvre le formulaire de création', async () => {
@@ -190,6 +265,7 @@ describe('NotificationSettings', () => {
       recipientIds: [],
       recipientIncludeNonEmployees: false,
       recipientIncludeSelf: false,
+      message: 'Message',
     }))
   })
 

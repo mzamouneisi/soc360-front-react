@@ -5,10 +5,12 @@ import { messagesApi } from '../api/messages'
 import { usersApi } from '../api/users'
 import { ApiError } from '../api/client'
 import { useAsync } from '../lib/useAsync'
-import { Field, IconButton, Input, RefreshButton, Select, Textarea } from '../components/ui'
+import { Field, IconButton, Input, RefreshButton, Select } from '../components/ui'
+import { RichTextArea } from '../components/RichTextArea'
 import { EmptyState, ErrorBlock, LoadingBlock, Modal, PageHeader, Pagination, Table } from '../components/data'
 import { dialog } from '../components/dialog'
 import { formatDateTime } from '../lib/format'
+import { hasHtmlTags, sanitizeHtml } from '../lib/sanitizeHtml'
 import type { MessageDto } from '../api/types'
 
 type Tab = 'inbox' | 'sent'
@@ -67,7 +69,7 @@ export function Messages() {
     setSubmitting(true)
     setFormError(null)
     try {
-      await messagesApi.send(Number(recipientId), subject.trim(), body.trim())
+      await messagesApi.send(Number(recipientId), subject.trim(), sanitizeHtml(body))
       setComposeOpen(false)
       setRecipientId('')
       setSubject('')
@@ -233,7 +235,7 @@ export function Messages() {
             <Input id="Messages.objet.input" value={subject} onChange={(e) => setSubject(e.target.value)} />
           </Field>
           <Field label={tr('Messages.message')} id="Messages.message">
-            <Textarea id="Messages.message.textarea" rows={5} value={body} onChange={(e) => setBody(e.target.value)} />
+            <RichTextArea id="Messages.message" value={body} onChange={setBody} />
           </Field>
         </form>
       </Modal>
@@ -261,7 +263,15 @@ export function Messages() {
                 : '—'}{' '}
               · {formatDateTime(viewing.createdAt)}
             </p>
-            <p id="Messages.view.body" className="whitespace-pre-wrap text-sm text-gray-800">{viewing.body}</p>
+            {hasHtmlTags(viewing.body) ? (
+              <div
+                id="Messages.view.body"
+                className="space-y-1 text-sm text-gray-800 [&_h1]:text-xl [&_h1]:font-bold [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:text-base [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(viewing.body) }}
+              />
+            ) : (
+              <p id="Messages.view.body" className="whitespace-pre-wrap text-sm text-gray-800">{viewing.body}</p>
+            )}
           </div>
         )}
       </Modal>

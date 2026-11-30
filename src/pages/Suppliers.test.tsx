@@ -106,18 +106,16 @@ describe('Suppliers — contrôles de saisie', () => {
     const nameInput = document.getElementById('Suppliers.nom.du.fournisseur.input') as HTMLInputElement
     const socSelect = document.getElementById('Suppliers.societe.associee.select') as HTMLSelectElement
     const create = document.getElementById('common.create') as HTMLButtonElement
-    expect(nameInput.parentElement?.className).toContain('ring-red-500')
-    expect(socSelect.closest('.ring-red-500')).not.toBeNull()
+    const label = document.getElementById('Suppliers.nom.du.fournisseur') as HTMLElement
+    expect((label.textContent?.match(/\*/g) ?? []).length).toBe(1)
+    const socLabel = document.getElementById('Suppliers.societe.associee') as HTMLElement
+    expect((socLabel.textContent?.match(/\*/g) ?? []).length).toBe(1)
     expect(create.disabled).toBe(true)
 
     fireEvent.change(nameInput, { target: { value: 'Fournisseur test' } })
-    expect(
-      (document.getElementById('Suppliers.nom.du.fournisseur.input') as HTMLInputElement).parentElement?.className,
-    ).not.toContain('ring-red-500')
     expect((document.getElementById('common.create') as HTMLButtonElement).disabled).toBe(true)
 
     fireEvent.change(socSelect, { target: { value: '10' } })
-    expect(document.getElementById('Suppliers.societe.associee.select')?.closest('.ring-red-500')).toBeNull()
     expect((document.getElementById('common.create') as HTMLButtonElement).disabled).toBe(false)
   })
 

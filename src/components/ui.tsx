@@ -4,6 +4,7 @@ import type {
   ChangeEvent,
   CSSProperties,
   InputHTMLAttributes,
+  MouseEventHandler,
   ReactNode,
   SelectHTMLAttributes,
   TextareaHTMLAttributes,
@@ -177,11 +178,13 @@ export function Card({
   className = '',
   id,
   style,
+  onClick,
   children,
 }: {
   className?: string
   id?: string
   style?: CSSProperties
+  onClick?: MouseEventHandler<HTMLDivElement>
   children: ReactNode
 }) {
   return (
@@ -189,6 +192,7 @@ export function Card({
       id={id}
       className={`rounded-xl border border-gray-200 bg-white shadow-sm ${className}`}
       style={style}
+      onClick={onClick}
     >
       {children}
     </div>
@@ -200,7 +204,7 @@ export function Field({
   id,
   error,
   required = false,
-  invalid = false,
+  flag,
   className = '',
   children,
 }: {
@@ -209,22 +213,24 @@ export function Field({
   error?: string
   /** Champ obligatoire : étoile rouge à côté du libellé. */
   required?: boolean
-  /** Champ obligatoire vide : cadre rouge autour du champ. */
-  invalid?: boolean
+  /** Flag de validation affiché à droite du libellé (✓/X). */
+  flag?: ReactNode
   className?: string
   children: ReactNode
 }) {
+  // Un libellé traduit (ou une surcharge société) peut déjà contenir une étoile :
+  // le champ obligatoire n'en affiche qu'une seule, la rouge ajoutée ici.
+  const displayLabel = required ? label.replace(/\s*\*+\s*$/, '') : label
   return (
     <div className={`space-y-1 ${className}`}>
       <label id={id} className="block text-sm font-medium text-gray-700">
-        {label}
+        {displayLabel}
         {required && (
           <span id={id ? `${id}.required` : undefined} className="ml-1 font-bold text-red-600" title="Champ obligatoire">*</span>
         )}
+        {flag}
       </label>
-      {invalid ? (
-        <div className="rounded-xl ring-2 ring-red-500">{children}</div>
-      ) : children}
+      {children}
       {error && <p id={id ? `${id}.error` : undefined} className="text-xs text-red-600">{error}</p>}
     </div>
   )

@@ -188,6 +188,7 @@ export function Prospects() {
     if (streetTimer.current) window.clearTimeout(streetTimer.current)
   }, [])
 
+  const [convertMenuId, setConvertMenuId] = useState<number | null>(null)
   const [noteProspect, setNoteProspect] = useState<ProspectDto | null>(null)
   const [noteOpen, setNoteOpen] = useState(false)
   const [noteDate, setNoteDate] = useState(today())
@@ -364,6 +365,13 @@ export function Prospects() {
     }
   }
 
+  useEffect(() => {
+    if (convertMenuId == null) return
+    const close = () => setConvertMenuId(null)
+    window.addEventListener('click', close)
+    return () => window.removeEventListener('click', close)
+  }, [convertMenuId])
+
   async function handleConvert(prospect: ProspectDto, target: ProspectTarget) {
     const targetLabel = target === 'CLIENT' ? tr('Prospects.target.client') : tr('Prospects.target.supplier')
     if (!(await dialog.confirm(tr('Prospects.convertConfirm', { target: targetLabel }), { variant: 'question' }))) {
@@ -539,20 +547,59 @@ export function Prospects() {
                   />
                   {prospect.status === 'ACTIVE' ? (
                     <>
-                      <IconButton
-                        icon="check"
-                        label={tr('Prospects.convertToClient')}
-                        variant="ok"
-                        onClick={(event) => { event.stopPropagation(); void handleConvert(prospect, 'CLIENT') }}
-                        id={`Prospects.row.${prospect.id}.convert.client`}
-                      />
-                      <IconButton
-                        icon="send"
-                        label={tr('Prospects.convertToSupplier')}
-                        variant="new"
-                        onClick={(event) => { event.stopPropagation(); void handleConvert(prospect, 'SUPPLIER') }}
-                        id={`Prospects.row.${prospect.id}.convert.supplier`}
-                      />
+                      <div className="relative">
+                        <IconButton
+                          icon="convert"
+                          label={tr('Prospects.convert')}
+                          variant="ok"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            setConvertMenuId(convertMenuId === prospect.id ? null : prospect.id)
+                          }}
+                          id={`Prospects.row.${prospect.id}.convert`}
+                        />
+                        {convertMenuId === prospect.id && (
+                          <Card
+                            id={`Prospects.row.${prospect.id}.convertMenu`}
+                            className="absolute right-0 top-full z-20 mt-1 w-56 p-3 text-left shadow-lg"
+                            onClick={(event) => event.stopPropagation()}
+                          >
+                            <p id={`Prospects.row.${prospect.id}.convertMenu.title`} className="mb-2 text-sm font-semibold text-gray-900">
+                              {tr('Prospects.convertTo')}
+                            </p>
+                            <label
+                              id={`Prospects.row.${prospect.id}.convert.client.label`}
+                              className="flex items-center gap-2 py-1 text-sm text-gray-700"
+                            >
+                              <input
+                                id={`Prospects.row.${prospect.id}.convert.client`}
+                                type="radio"
+                                name={`Prospects.convert.${prospect.id}`}
+                                onChange={() => {
+                                  setConvertMenuId(null)
+                                  void handleConvert(prospect, 'CLIENT')
+                                }}
+                              />
+                              <span className="capitalize">{tr('Prospects.target.client')}</span>
+                            </label>
+                            <label
+                              id={`Prospects.row.${prospect.id}.convert.supplier.label`}
+                              className="flex items-center gap-2 py-1 text-sm text-gray-700"
+                            >
+                              <input
+                                id={`Prospects.row.${prospect.id}.convert.supplier`}
+                                type="radio"
+                                name={`Prospects.convert.${prospect.id}`}
+                                onChange={() => {
+                                  setConvertMenuId(null)
+                                  void handleConvert(prospect, 'SUPPLIER')
+                                }}
+                              />
+                              <span className="capitalize">{tr('Prospects.target.supplier')}</span>
+                            </label>
+                          </Card>
+                        )}
+                      </div>
                     </>
                   ) : null}
                   <IconButton
@@ -611,7 +658,7 @@ export function Prospects() {
             </div>
           )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label={tr('Prospects.name')} id="Prospects.name" required invalid={!form.name.trim()}>
+            <Field label={tr('Prospects.name')} id="Prospects.name" required>
               <Input
                 id="Prospects.name.input"
                 value={form.name}

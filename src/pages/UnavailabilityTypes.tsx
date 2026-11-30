@@ -1,4 +1,5 @@
 import { tr } from '../i18n/translate'
+import { StrictPositifInput } from '../components/PositifInput'
 import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
@@ -413,14 +414,13 @@ export function UnavailabilityTypes() {
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label={tr('UnavailabilityTypes.col.duration')} id="UnavailabilityTypes.form.duration">
-              <Input
+              <StrictPositifInput
                 id="UnavailabilityTypes.form.duration.input"
-                type="number"
                 min="0.01"
                 step="0.5"
                 aria-label={tr('UnavailabilityTypes.col.duration')}
                 value={form.durationValue}
-                onChange={(e) => setField('durationValue', e.target.value)}
+                onChange={(durationValue) => setField('durationValue', durationValue)}
               />
             </Field>
             <Field label={tr('UnavailabilityTypes.col.durationUnit')} id="UnavailabilityTypes.form.durationUnit">

@@ -10,6 +10,7 @@ import { Field, IconButton, Input, RefreshButton, Select, Textarea } from '../co
 import { Badge, ErrorBlock, LoadingBlock, Modal, PageHeader, Table } from '../components/data'
 import { dialog } from '../components/dialog'
 import { formatDate, formatMoney } from '../lib/format'
+import { PositifInput } from '../components/PositifInput'
 import type { ProjectDto } from '../api/types'
 
 interface FormState {
@@ -378,13 +379,12 @@ export function Projects() {
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label={tr('Projects.tjm')} id="Projects.tjm">
-              <Input
+              <PositifInput
                 id="Projects.tjm.input"
-                type="number"
                 step="0.01"
                 min="0"
                 value={form.dailyRate}
-                onChange={(e) => setForm({ ...form, dailyRate: e.target.value })}
+                onChange={(dailyRate) => setForm({ ...form, dailyRate })}
               />
             </Field>
             <Field label={tr('Projects.devise')} id="Projects.devise">

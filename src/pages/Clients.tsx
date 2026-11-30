@@ -304,7 +304,7 @@ export function Clients() {
             </div>
           )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label={tr('Clients.societe.associee')} id="Clients.societe.associee" required invalid={!form.socId}>
+            <Field label={tr('Clients.societe.associee')} id="Clients.societe.associee" required>
               <Select id="Clients.societe.associee.select" value={form.socId} onChange={(e) => void selectCompany(e.target.value)}>
                 <option id="Clients.selectionner" value="">{tr('Clients.selectionner')}</option>
                 {(allSocs ?? []).map((soc) => <option key={soc.id} id={`Clients.societe.associee.option.${soc.id}`} value={soc.id}>{soc.name}</option>)}
@@ -317,7 +317,7 @@ export function Clients() {
               </Select>
             </Field>
           </div>
-          <Field label={tr('Clients.nom.du.client')} id="Clients.nom.du.client" required invalid={!form.name.trim()}>
+          <Field label={tr('Clients.nom.du.client')} id="Clients.nom.du.client" required>
             <Input id="Clients.nom.du.client.input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
           </Field>
           <Field label="Adresse" id="Clients.adresse">

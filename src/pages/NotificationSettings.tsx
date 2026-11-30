@@ -7,10 +7,12 @@ import { socsApi } from '../api/socs'
 import { useAsync } from '../lib/useAsync'
 import { useI18n } from '../i18n'
 import { useSoc } from '../soc/SocContext'
-import { Button, Card, Field, Input, InlineButton, RefreshButton, Select, Textarea } from '../components/ui'
+import { Button, Card, Field, Input, InlineButton, RefreshButton, Select } from '../components/ui'
+import { RichTextArea } from '../components/RichTextArea'
 import { Badge, ErrorBlock, LoadingBlock, Modal, PageHeader, Table } from '../components/data'
 import { dialog } from '../components/dialog'
 import { ROLE_LABELS } from '../lib/format'
+import { sanitizeHtml } from '../lib/sanitizeHtml'
 import type {
   CollaboratorSummary,
   NotificationConfigDto,
@@ -298,6 +300,7 @@ export function NotificationSettings() {
     try {
       await notificationConfigsApi.save({
         ...form,
+        message: sanitizeHtml(form.message),
         socId,
         recipientAudience: recipientMode === 'AUDIENCE' ? form.recipientAudience : null,
         recipientIncludeNonEmployees: recipientMode === 'AUDIENCE' && form.recipientIncludeNonEmployees,
@@ -334,7 +337,7 @@ export function NotificationSettings() {
       if (execution.status === 'FAILED') {
         setActionError(t('NotificationSettings.sendFailed'))
       } else {
-        dialog.success(t('NotificationSettings.saved'))
+        dialog.success(t('NotificationSettings.runSuccess'))
       }
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : t('NotificationSettings.sendFailed'))
@@ -430,10 +433,15 @@ export function NotificationSettings() {
         <Table
           columns={[
             { key: 'NotificationSettings.name', label: t('NotificationSettings.name'), render: (row) => row.name },
+            ...(user?.role === 'RESPONSIBLE_SOC' ? [{
+              key: 'NotificationSettings.owner',
+              label: t('NotificationSettings.owner'),
+              render: (row: NotificationConfigDto) => <span id={`NotificationSettings.row.${row.id}.owner`}>{row.createdBy ?? '—'}</span>,
+            }] : []),
             {
               key: 'NotificationSettings.context',
               label: t('NotificationSettings.context'),
-              render: (row) => <span id={`NotificationSettings.row.${row.id}.context`}>{row.contextType}</span>,
+              render: (row) => <span id={`NotificationSettings.row.${row.id}.context`}>{t(`NotificationContext.${row.contextType}`)}</span>,
             },
             { key: 'NotificationSettings.status', label: t('NotificationSettings.status'), render: statusBadge },
             {
@@ -559,7 +567,7 @@ export function NotificationSettings() {
                 onChange={(event) => setForm({ ...form, contextType: event.target.value as NotificationContext })}
               >
                 {CONTEXTS.map((context) => (
-                  <option key={context} value={context}>{context}</option>
+                  <option key={context} value={context}>{t(`NotificationContext.${context}`)}</option>
                 ))}
               </Select>
             </Field>
@@ -576,15 +584,17 @@ export function NotificationSettings() {
           </div>
 
           <Field label={t('NotificationSettings.message')} id="NotificationSettings.message">
-            <Textarea
-              id="NotificationSettings.message.input"
-              rows={4}
+            <RichTextArea
+              id="NotificationSettings.message"
               value={form.message}
-              onChange={(event) => setForm({ ...form, message: event.target.value })}
+              onChange={(message) => setForm({ ...form, message })}
             />
           </Field>
           <p id="NotificationSettings.variables" className="text-xs text-gray-500">
-            {t('NotificationSettings.variables')}
+            {t('NotificationSettings.variablesLabel')} :{' '}
+            <span id="NotificationSettings.variables.list" className="font-mono">
+              {'{{recipientName}}, {{recipientEmail}}'}
+            </span>
           </p>
 
           <div className="space-y-1">
@@ -677,7 +687,8 @@ export function NotificationSettings() {
                         <label
                           key={collaborator.id}
                           id={`NotificationSettings.recipients.option.${collaborator.id}`}
-                          className={`flex items-center gap-2 py-1 ${recipientMode === 'SPECIFIC' ? '' : 'text-gray-400'}`}
+                          title={collaborator.email ?? undefined}
+                          className={`group flex items-center gap-2 py-1 ${recipientMode === 'SPECIFIC' ? '' : 'text-gray-400'}`}
                         >
                           <input
                             id={`NotificationSettings.recipients.option.${collaborator.id}.input`}
@@ -694,6 +705,14 @@ export function NotificationSettings() {
                             }
                           />
                           {collaboratorLabel(collaborator)}
+                          {collaborator.email && (
+                            <span
+                              id={`NotificationSettings.recipients.option.${collaborator.id}.email`}
+                              className="hidden text-xs text-gray-500 group-hover:inline"
+                            >
+                              {collaborator.email}
+                            </span>
+                          )}
                         </label>
                       ))}
                     </div>
@@ -909,6 +928,7 @@ export function NotificationSettings() {
                     {t(`NotificationSettings.${execution.status.toLowerCase()}`)}
                   </Badge>
                   <span id={`NotificationSettings.history.${execution.id}.date`}>{formatDateTime(execution.startedAt)}</span>
+                  <span id={`NotificationSettings.history.${execution.id}.context`}>{t(`NotificationContext.${execution.contextType}`)}</span>
                   <span id={`NotificationSettings.history.${execution.id}.trigger`}>{execution.triggerType}</span>
                   <span id={`NotificationSettings.history.${execution.id}.counts`}>
                     {execution.successCount}/{execution.totalRecipients} {t('NotificationSettings.success')}

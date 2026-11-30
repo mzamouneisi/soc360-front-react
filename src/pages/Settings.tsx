@@ -7,13 +7,16 @@ import { useSoc } from '../soc/SocContext'
 import { emailTemplatesApi, type EmailTemplateView } from '../api/emailTemplates'
 import { i18nApi, type TranslatedEntry } from '../api/i18n'
 import { ApiError } from '../api/client'
-import { Card, Field, IconButton, Input, Select, Spinner, Button, Textarea } from '../components/ui'
+import { Card, Field, IconButton, Input, Select, Spinner, Button } from '../components/ui'
+import { RichTextArea } from '../components/RichTextArea'
+import { PositifInput } from '../components/PositifInput'
 import { SocLogoField } from '../components/SocLogoField'
 import { PageHeader } from '../components/data'
 import { dialog } from '../components/dialog'
 import { languageLabel } from '../i18n/messages'
 import { useI18n } from '../i18n'
 import { DEFAULT_VAT_RATE } from '../lib/vat'
+import { sanitizeHtml } from '../lib/sanitizeHtml'
 import { appearanceApi } from '../api/appearance'
 import { applyAppearance } from '../lib/appearance'
 import type { AppearanceScope, SocDto } from '../api/types'
@@ -592,7 +595,7 @@ export function Settings() {
     try {
       const updated = await emailTemplatesApi.save(templateKey, {
         subject: templateSubject,
-        body: templateBody,
+        body: sanitizeHtml(templateBody),
       })
       setEmailTemplates((prev) => prev.map((item) => (item.key === updated.key ? updated : item)))
       setTemplateSaved(true)
@@ -1195,16 +1198,15 @@ export function Settings() {
             </p>
             <div className="mt-4 flex flex-wrap items-end gap-6">
               <Field label={t('settings.billing.vatRate')} id="settings.billing.vatRate">
-                <Input
+                <PositifInput
                   id="settings.billing.vatRate.input"
-                  type="number"
-                  min={0}
-                  max={100}
+                  min="0"
+                  max="100"
                   step="0.01"
                   className="w-28"
                   value={vatRate}
-                  onChange={(e) => {
-                    setVatRate(e.target.value)
+                  onChange={(value) => {
+                    setVatRate(value)
                     markDirty()
                   }}
                 />
@@ -1600,12 +1602,10 @@ export function Settings() {
                       <Input id="settings.emailTemplates.subject.input" value={templateSubject} onChange={(e) => setTemplateSubject(e.target.value)} />
                     </Field>
                     <Field label={t('settings.emailTemplates.body')} id="settings.emailTemplates.body">
-                      <Textarea
-                        id="settings.emailTemplates.body.textarea"
-                        rows={10}
-                        className="font-mono text-xs"
+                      <RichTextArea
+                        id="settings.emailTemplates.body"
                         value={templateBody}
-                        onChange={(e) => setTemplateBody(e.target.value)}
+                        onChange={setTemplateBody}
                       />
                     </Field>
                     <div className="flex flex-wrap items-center gap-3">

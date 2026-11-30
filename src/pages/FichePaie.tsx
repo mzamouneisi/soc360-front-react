@@ -9,6 +9,7 @@ import { Card, Field, IconButton, InlineButton, Input, RefreshButton, Select, Sp
 import { EmptyState, ErrorBlock, LoadingBlock, Modal, PageHeader, Table } from '../components/data'
 import { dialog } from '../components/dialog'
 import { formatDate, formatMoney } from '../lib/format'
+import { PositifInput } from '../components/PositifInput'
 import type { FichePaieDto } from '../api/types'
 
 interface FormState {
@@ -327,41 +328,41 @@ export function FichePaie() {
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label={tr('FichePaie.salaire.brut')} id="FichePaie.salaire.brut">
-              <Input
+              <PositifInput
                 id="FichePaie.salaire.brut.input"
-                type="number"
                 step="0.01"
+                min="0"
                 value={form.grossSalary}
-                onChange={(e) => setForm({ ...form, grossSalary: e.target.value })}
+                onChange={(grossSalary) => setForm({ ...form, grossSalary })}
               />
             </Field>
             <Field label={tr('FichePaie.salaire.net')} id="FichePaie.salaire.net">
-              <Input
+              <PositifInput
                 id="FichePaie.salaire.net.input"
-                type="number"
                 step="0.01"
+                min="0"
                 value={form.netSalary}
-                onChange={(e) => setForm({ ...form, netSalary: e.target.value })}
+                onChange={(netSalary) => setForm({ ...form, netSalary })}
               />
             </Field>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label={tr('FichePaie.cout.employeur')} id="FichePaie.cout.employeur">
-              <Input
+              <PositifInput
                 id="FichePaie.cout.employeur.input"
-                type="number"
                 step="0.01"
+                min="0"
                 value={form.employerCost}
-                onChange={(e) => setForm({ ...form, employerCost: e.target.value })}
+                onChange={(employerCost) => setForm({ ...form, employerCost })}
               />
             </Field>
             <Field label={tr('FichePaie.charges.impots')} id="FichePaie.charges.impots">
-              <Input
+              <PositifInput
                 id="FichePaie.charges.impots.input"
-                type="number"
                 step="0.01"
+                min="0"
                 value={form.taxes}
-                onChange={(e) => setForm({ ...form, taxes: e.target.value })}
+                onChange={(taxes) => setForm({ ...form, taxes })}
               />
             </Field>
           </div>

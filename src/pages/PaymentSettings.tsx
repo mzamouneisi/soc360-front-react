@@ -1,4 +1,5 @@
 import { tr } from '../i18n/translate'
+import { PositifInput } from '../components/PositifInput'
 import { useEffect, useState, type FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import { subscriptionBillingApi } from '../api/subscriptionBilling'
@@ -263,12 +264,12 @@ export function PaymentSettings() {
               />
             </Field>
             <Field label={tr('PaymentSettings.monthlyPrice')} id="PaymentSettings.monthlyPrice">
-              <Input
+              <PositifInput
                 id="PaymentSettings.monthlyPrice.input"
-                type="number"
                 step="0.01"
+                min="0"
                 value={form.monthlyPrice}
-                onChange={(event) => setForm({ ...form, monthlyPrice: event.target.value })}
+                onChange={(monthlyPrice) => setForm({ ...form, monthlyPrice })}
               />
             </Field>
           </div>

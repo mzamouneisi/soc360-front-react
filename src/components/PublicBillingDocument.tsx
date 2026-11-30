@@ -4,14 +4,11 @@ import { useParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { publicBillingApi } from '../api/billing'
 import { BILLING_STATUS_LABELS } from '../lib/billingStatus'
+import { formatMoney } from '../lib/format'
 import { Badge, ErrorBlock, PageHeader } from './data'
 import { Button, Card } from './ui'
 import { dialog } from './dialog'
 import type { PublicBillingDto } from '../api/types'
-
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(value)
-}
 
 /**
  * Page publique d'un devis/facture : le client saisit le code d'accès reçu par email, consulte

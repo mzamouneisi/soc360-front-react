@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Billing } from './Billing'
+import { formatMoney } from '../lib/format'
 import type { ActivityDto, BillingDocumentDto } from '../api/types'
 
 const { createMock, listMock, activitiesMock, duplicateMock, clientsMock, sendPreviewMock, sendMock, getByIdMock } = vi.hoisted(() => ({
@@ -155,6 +156,20 @@ describe('Billing — TVA par défaut', () => {
     expect(vat.value).toBe('5.5')
   })
 
+  it('initialise la quantité à 1 et le prix à 0 à la création et pour une nouvelle ligne', async () => {
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('Billing.new')).not.toBeNull())
+    fireEvent.click(document.getElementById('Billing.new') as HTMLElement)
+    expect((document.getElementById('Billing.form.line.0.qty') as HTMLInputElement).value).toBe('1')
+    expect((document.getElementById('Billing.form.line.0.price') as HTMLInputElement).value).toBe('0')
+
+    fireEvent.click(document.getElementById('Billing.form.addLine') as HTMLElement)
+    await waitFor(() => expect(document.getElementById('Billing.form.line.1.qty')).not.toBeNull())
+    expect((document.getElementById('Billing.form.line.1.qty') as HTMLInputElement).value).toBe('1')
+    expect((document.getElementById('Billing.form.line.1.price') as HTMLInputElement).value).toBe('0')
+  })
+
   it('ajoute une ligne sans fermer la popup du nouveau devis', async () => {
     render(<Billing />)
 
@@ -188,8 +203,157 @@ describe('Billing — TVA par défaut', () => {
       target: { value: '10' },
     })
 
-    expect(screen.getByText('Total HT: 90.00')).toBeInTheDocument()
-    expect(screen.getByText('Total TTC: 94.95')).toBeInTheDocument()
+    expect(document.getElementById('Billing.form.totalHt')).toHaveTextContent('90,00')
+    expect(document.getElementById('Billing.form.totalTtc')).toHaveTextContent('94,95')
+  })
+
+  it('exige un prix unitaire strictement positif', async () => {
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('Billing.new')).not.toBeNull())
+    fireEvent.click(document.getElementById('Billing.new') as HTMLElement)
+    fireEvent.change(document.getElementById('Billing.form.line.0.desc') as HTMLTextAreaElement, {
+      target: { value: 'Prestation' },
+    })
+    fireEvent.submit(document.getElementById('Billing.form') as HTMLFormElement)
+
+    expect(
+      await screen.findByText(
+        'La quantité ne peut pas être négative et le prix unitaire doit être supérieur à 0.',
+      ),
+    ).toBeInTheDocument()
+    expect(createMock).not.toHaveBeenCalled()
+
+    fireEvent.change(document.getElementById('Billing.form.line.0.price') as HTMLInputElement, {
+      target: { value: '100' },
+    })
+    fireEvent.submit(document.getElementById('Billing.form') as HTMLFormElement)
+
+    await waitFor(() => expect(createMock).toHaveBeenCalled())
+  })
+
+  it('affiche le X du prix uniquement si le prix n’est pas strictement positif', async () => {
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('Billing.new')).not.toBeNull())
+    fireEvent.click(document.getElementById('Billing.new') as HTMLElement)
+
+    // Qté par défaut 1 et prix 0 : la quantité est valide (>= 0), le prix est invalide (> 0).
+    expect(document.getElementById('Billing.form.col.qty.invalid')).toBeNull()
+    expect(document.getElementById('Billing.form.col.price.invalid')).not.toBeNull()
+
+    fireEvent.change(document.getElementById('Billing.form.line.0.qty') as HTMLInputElement, {
+      target: { value: '0' },
+    })
+    expect(document.getElementById('Billing.form.col.qty.invalid')).toBeNull()
+
+    fireEvent.change(document.getElementById('Billing.form.line.0.price') as HTMLInputElement, {
+      target: { value: '10' },
+    })
+    expect(document.getElementById('Billing.form.col.price.invalid')).toBeNull()
+
+    fireEvent.change(document.getElementById('Billing.form.line.0.price') as HTMLInputElement, {
+      target: { value: '0' },
+    })
+    expect(document.getElementById('Billing.form.col.price.invalid')).not.toBeNull()
+
+    fireEvent.change(document.getElementById('Billing.form.line.0.qty') as HTMLInputElement, {
+      target: { value: '' },
+    })
+    fireEvent.change(document.getElementById('Billing.form.line.0.price') as HTMLInputElement, {
+      target: { value: '' },
+    })
+    expect(document.getElementById('Billing.form.col.qty.invalid')).toBeNull()
+    expect(document.getElementById('Billing.form.col.price.invalid')).toBeNull()
+  })
+
+  it('interdit les signes « + » et « - » dans la quantité et le prix', async () => {
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('Billing.new')).not.toBeNull())
+    fireEvent.click(document.getElementById('Billing.new') as HTMLElement)
+
+    const qty = document.getElementById('Billing.form.line.0.qty') as HTMLInputElement
+    fireEvent.change(qty, { target: { value: '1' } })
+    fireEvent.keyDown(qty, { key: '-' })
+    expect(qty.value).toBe('1')
+    fireEvent.change(qty, { target: { value: '-5' } })
+    expect(qty.value).toBe('5')
+
+    const price = document.getElementById('Billing.form.line.0.price') as HTMLInputElement
+    fireEvent.change(price, { target: { value: '10' } })
+    fireEvent.keyDown(price, { key: '+' })
+    expect(price.value).toBe('10')
+    fireEvent.change(price, { target: { value: '+20' } })
+    expect(price.value).toBe('20')
+  })
+
+  it('ne laisse pas le X après un « - » refusé sur une valeur déjà valide', async () => {
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('Billing.new')).not.toBeNull())
+    fireEvent.click(document.getElementById('Billing.new') as HTMLElement)
+
+    const qty = document.getElementById('Billing.form.line.0.qty') as HTMLInputElement
+    fireEvent.change(qty, { target: { value: '1' } })
+    fireEvent.keyDown(qty, { key: '-' })
+
+    expect(qty.value).toBe('1')
+    expect(document.getElementById('Billing.form.col.qty.invalid')).toBeNull()
+  })
+
+  it('affiche le X des lignes si le prix n’est pas strictement positif', async () => {
+    listMock.mockResolvedValue([quote])
+
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('table.row.1')).not.toBeNull())
+    fireEvent.click(document.getElementById('table.row.1') as HTMLElement)
+
+    expect(document.getElementById('Billing.view.col.qty.invalid')).toBeNull()
+    expect(document.getElementById('Billing.view.col.price.invalid')).toBeNull()
+
+    fireEvent.change(document.getElementById('Billing.view.line.0.price') as HTMLInputElement, {
+      target: { value: '0' },
+    })
+    expect(document.getElementById('Billing.view.col.price.invalid')).not.toBeNull()
+
+    fireEvent.change(document.getElementById('Billing.view.line.0.price') as HTMLInputElement, {
+      target: { value: '10' },
+    })
+    expect(document.getElementById('Billing.view.col.price.invalid')).toBeNull()
+  })
+
+  it('utilise le composant PositifInput pour la TVA et la remise', async () => {
+    listMock.mockResolvedValue([quote])
+
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('Billing.new')).not.toBeNull())
+    fireEvent.click(document.getElementById('Billing.new') as HTMLElement)
+    expect(document.getElementById('Billing.form.vat')).toHaveAttribute('data-input', 'positif')
+    expect(document.getElementById('Billing.form.discount')).toHaveAttribute('data-input', 'positif')
+    expect(document.getElementById('Billing.form.line.0.qty')).toHaveAttribute('data-input', 'positif')
+    expect(document.getElementById('Billing.form.line.0.qty')).not.toHaveAttribute('data-strict')
+    expect(document.getElementById('Billing.form.line.0.price')).toHaveAttribute('data-input', 'strict-positif')
+
+    fireEvent.click(document.getElementById('Billing.form.cancel') as HTMLElement)
+    await waitFor(() => expect(document.getElementById('table.row.1')).not.toBeNull())
+    fireEvent.click(document.getElementById('table.row.1') as HTMLElement)
+    expect(document.getElementById('Billing.view.vat')).toHaveAttribute('data-input', 'positif')
+    expect(document.getElementById('Billing.view.discount')).toHaveAttribute('data-input', 'positif')
+    expect(document.getElementById('Billing.view.line.0.qty')).toHaveAttribute('data-input', 'positif')
+    expect(document.getElementById('Billing.view.line.0.price')).toHaveAttribute('data-input', 'strict-positif')
+  })
+
+  it('formate les montants de la liste selon la locale', async () => {
+    listMock.mockResolvedValue([{ ...quote, totalHt: 1234.5, totalTtc: 1481.4 }])
+
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('Billing.row.1.ht')).not.toBeNull())
+    expect(document.getElementById('Billing.row.1.ht')?.textContent).toBe(formatMoney(1234.5))
+    expect(document.getElementById('Billing.row.1.ttc')?.textContent).toBe(formatMoney(1481.4))
   })
 
   it('n’affiche qu’une seule liste Mission (l’activité) dans le nouveau devis', async () => {
@@ -353,6 +517,9 @@ describe('Billing — TVA par défaut', () => {
 
     fireEvent.change(document.getElementById('Billing.form.line.0.desc') as HTMLTextAreaElement, {
       target: { value: 'Prestation' },
+    })
+    fireEvent.change(document.getElementById('Billing.form.line.0.price') as HTMLInputElement, {
+      target: { value: '100' },
     })
     fireEvent.submit(document.getElementById('Billing.form') as HTMLFormElement)
 

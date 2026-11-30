@@ -114,6 +114,39 @@ async function openCreateModal() {
 }
 
 describe('Activities — ajout selon le rôle', () => {
+  it('interdit les signes dans le prix et le laisse positif ou nul', async () => {
+    userMock.value = { ...baseUser, role: 'MANAGER' } as UserDto
+    findAllMock.mockResolvedValue([])
+    collaboratorsMock.mockResolvedValue([])
+    typesFindAllMock.mockResolvedValue([])
+    projectsFindAllMock.mockResolvedValue([])
+    socsFindAllMock.mockResolvedValue([])
+
+    render(
+      <MemoryRouter>
+        <Activities />
+      </MemoryRouter>,
+    )
+
+    await openCreateModal()
+    const input = document.getElementById('Activities.prix.input') as HTMLInputElement
+    expect(input).not.toBeNull()
+    expect(input).toHaveAttribute('data-input', 'positif')
+
+    fireEvent.change(input, { target: { value: '10' } })
+    fireEvent.keyDown(input, { key: '-' })
+    expect(input.value).toBe('10')
+    expect(document.getElementById('Activities.prix.invalid')).toBeNull()
+
+    fireEvent.change(input, { target: { value: '-5' } })
+    expect(input.value).toBe('5')
+    expect(document.getElementById('Activities.prix.invalid')).toBeNull()
+
+    fireEvent.change(input, { target: { value: '+7' } })
+    expect(input.value).toBe('7')
+    expect(document.getElementById('Activities.prix.invalid')).toBeNull()
+  })
+
   it('un manager voit ses consultants et lui-même (pas d’option Aucun)', async () => {
     userMock.value = { ...baseUser, role: 'MANAGER' } as UserDto
     findAllMock.mockResolvedValue([])

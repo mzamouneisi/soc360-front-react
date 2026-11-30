@@ -114,6 +114,18 @@ describe('Field', () => {
     )
     expect(screen.getByText('Champ obligatoire')).toBeInTheDocument()
   })
+
+  it('n’affiche qu’une étoile rouge quand le libellé en contient déjà', () => {
+    render(
+      <Field label="Société associée **" id="soc" required>
+        <Input />
+      </Field>,
+    )
+    const label = document.getElementById('soc') as HTMLElement
+    expect(label.textContent).toBe('Société associée*')
+    expect(label.querySelectorAll('span')).toHaveLength(1)
+    expect(document.getElementById('soc.required')).toHaveTextContent('*')
+  })
 })
 
 describe('Select', () => {

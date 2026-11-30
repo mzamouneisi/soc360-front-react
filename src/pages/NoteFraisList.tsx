@@ -34,6 +34,7 @@ import {
   monthShort,
   statusBadge,
 } from '../lib/format'
+import { PositifInput } from '../components/PositifInput'
 import type { NoteFraisDto, NoteFraisHistoryDto } from '../api/types'
 
 interface LineForm {
@@ -43,7 +44,8 @@ interface LineForm {
   enseigne: string
   adresse: string
   montantHT: string
-  montantTTC: string
+  montantTTC: string
+
   comment: string
   fromDocument: boolean
 }
@@ -65,7 +67,8 @@ function newLine(): LineForm {
     enseigne: '',
     adresse: '',
     montantHT: '',
-    montantTTC: '',
+    montantTTC: '',
+
     comment: '',
     fromDocument: false,
   }
@@ -327,7 +330,8 @@ export function NoteFraisList() {
               enseigne: l.enseigne ?? '',
               adresse: l.adresse ?? '',
               montantHT: String(l.montantHT),
-              montantTTC: String(l.montantTTC),
+              montantTTC: String(l.montantTTC),
+
               comment: l.comment ?? '',
               fromDocument: nf.hasDocument === true || nf.documentId != null,
             }))
@@ -1153,9 +1157,8 @@ export function NoteFraisList() {
                     />
                   </Field>
                   <Field className="sm:col-span-2" label={tr('NoteFraisList.montant.ht')} id={`NoteFraisList.line.${i}.montantHT.label`}>
-                    <Input
+                    <PositifInput
                       id={`NoteFraisList.line.${i}.montantHT`}
-                      type="number"
                       step="0.01"
                       min="0"
                       placeholder={tr('NoteFraisList.montant.ht')}
@@ -1163,18 +1166,17 @@ export function NoteFraisList() {
                       required
                       aria-required="true"
                       value={line.montantHT}
-                      onChange={(e) =>
+                      onChange={(montantHT) =>
                         setForm({
                           ...form,
-                          lines: form.lines.map((l, j) => (j === i ? { ...l, montantHT: e.target.value } : l)),
+                          lines: form.lines.map((l, j) => (j === i ? { ...l, montantHT } : l)),
                         })
                       }
                     />
                   </Field>
                   <Field className="sm:col-span-2" label={tr('NoteFraisList.montant.ttc')} id={`NoteFraisList.line.${i}.montantTTC.label`}>
-                    <Input
+                    <PositifInput
                       id={`NoteFraisList.line.${i}.montantTTC`}
-                      type="number"
                       step="0.01"
                       min="0"
                       placeholder={tr('NoteFraisList.montant.ttc')}
@@ -1182,10 +1184,10 @@ export function NoteFraisList() {
                       required
                       aria-required="true"
                       value={line.montantTTC}
-                      onChange={(e) =>
+                      onChange={(montantTTC) =>
                         setForm({
                           ...form,
-                          lines: form.lines.map((l, j) => (j === i ? { ...l, montantTTC: e.target.value } : l)),
+                          lines: form.lines.map((l, j) => (j === i ? { ...l, montantTTC } : l)),
                         })
                       }
                     />

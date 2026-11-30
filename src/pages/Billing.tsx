@@ -15,9 +15,17 @@ import { MonthPicker } from '../components/MonthPicker'
 import { EmptyState, ErrorBlock, LoadingBlock, Modal, PageHeader, Table } from '../components/data'
 import { dialog } from '../components/dialog'
 import { BILLING_STATUS_LABELS, billingStatusBadgeClass } from '../lib/billingStatus'
+import { ValidationFlag } from '../components/FlagField'
+import { PositifInput, StrictPositifInput, isPositiveValue } from '../components/PositifInput'
 import type { BillingDocumentDto, BillingDocumentStatus, BillingDocumentType, BillingLineRequest, BillingSendHistoryDto, ClientDto } from '../api/types'
 
-interface LineForm { description: string; quantity: string; unitPrice: string }
+interface LineForm {
+  description: string
+  quantity: string
+  unitPrice: string
+  quantityValid?: boolean | null
+  priceValid?: boolean | null
+}
 
 const WORKFLOW_EVENT_LABELS: Record<string, string> = {
   CREATED: 'Créé',
@@ -181,10 +189,32 @@ export function Billing() {
     setFormError(null)
   }
 
+  /** Flag d'une colonne : null si toutes les lignes sont vides, X si au moins une est invalide. */
+  function aggregateFlag(flags: (boolean | null)[]): boolean | null {
+    const filled = flags.filter((flag): flag is boolean => flag !== null)
+    if (filled.length === 0) return null
+    return filled.every(Boolean)
+  }
+
+  function hasInvalidLine(lines: LineForm[]): boolean {
+    return lines.some((line) => {
+      if (!line.description.trim()) return false
+      const quantity = Number(line.quantity)
+      const unitPrice = Number(line.unitPrice)
+      return line.quantityValid === false || line.priceValid === false
+        || !Number.isFinite(quantity) || quantity < 0
+        || !Number.isFinite(unitPrice) || unitPrice <= 0
+    })
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     if (!formLines.some((l) => l.description.trim())) {
       setFormError('Au moins une ligne requise')
+      return
+    }
+    if (hasInvalidLine(formLines)) {
+      setFormError('La quantité ne peut pas être négative et le prix unitaire doit être supérieur à 0.')
       return
     }
     if (missionMode === 'FREE') {
@@ -215,8 +245,8 @@ export function Billing() {
           .filter((l) => l.description.trim())
           .map((l) => ({
             description: l.description.trim(),
-            quantity: Number(l.quantity) || 1,
-            unitPrice: Number(l.unitPrice) || 0,
+            quantity: Number(l.quantity),
+            unitPrice: Number(l.unitPrice),
           })),
       })
       setData((prev) => (prev ? [created, ...prev] : [created]))
@@ -323,6 +353,10 @@ export function Billing() {
 
   async function handleViewSave() {
     if (!viewing) return
+    if (hasInvalidLine(editLines)) {
+      setViewError('La quantité ne peut pas être négative et le prix unitaire doit être supérieur à 0.')
+      return
+    }
     setViewSaving(true)
     setViewError(null)
     try {
@@ -330,8 +364,8 @@ export function Billing() {
         .filter((l) => l.description.trim())
         .map((l) => ({
           description: l.description.trim(),
-          quantity: Number(l.quantity) || 1,
-          unitPrice: Number(l.unitPrice) || 0,
+          quantity: Number(l.quantity),
+          unitPrice: Number(l.unitPrice),
         }))
       const updated = await billingApi.update(viewing.id, {
         activityId: editActivityId ? Number(editActivityId) : null,
@@ -419,6 +453,11 @@ export function Billing() {
     }
   }
 
+  const formQuantityFlag = aggregateFlag(formLines.map((l) => l.quantityValid ?? isPositiveValue(l.quantity, false)))
+  const formPriceFlag = aggregateFlag(formLines.map((l) => l.priceValid ?? isPositiveValue(l.unitPrice, true)))
+  const editQuantityFlag = aggregateFlag(editLines.map((l) => l.quantityValid ?? isPositiveValue(l.quantity, false)))
+  const editPriceFlag = aggregateFlag(editLines.map((l) => l.priceValid ?? isPositiveValue(l.unitPrice, true)))
+
   return (
     <div>
       <PageHeader
@@ -502,8 +541,8 @@ export function Billing() {
             },
             { key: 'project', label: 'Mission', render: (d) => <span id={`Billing.row.${d.id}.project`}>{d.projectName ?? d.missionLabel ?? d.activityName ?? '—'}</span> },
             { key: 'date', label: 'Date', render: (d) => <span id={`Billing.row.${d.id}.date`}>{d.issueDate}</span> },
-            { key: 'ht', label: 'HT', render: (d) => <span id={`Billing.row.${d.id}.ht`}>{d.totalHt}</span> },
-            { key: 'ttc', label: 'TTC', render: (d) => <span id={`Billing.row.${d.id}.ttc`}>{d.totalTtc}</span> },
+            { key: 'ht', label: 'HT', render: (d) => <span id={`Billing.row.${d.id}.ht`} className="block text-right">{formatMoney(d.totalHt)}</span> },
+            { key: 'ttc', label: 'TTC', render: (d) => <span id={`Billing.row.${d.id}.ttc`} className="block text-right">{formatMoney(d.totalTtc)}</span> },
             { key: 'sentAt', label: 'Envoyé le', render: (d) => <span id={`Billing.row.${d.id}.sentAt`}>{formatDateTime(d.sentToClientAt)}</span> },
             { key: 'sendCount', label: 'Envois', render: (d) => <span id={`Billing.row.${d.id}.sendCount`}>{d.sendCount}</span> },
             {
@@ -636,10 +675,10 @@ export function Billing() {
               <span id="Billing.form.status" className="block py-2 text-sm font-medium text-gray-900">Brouillon</span>
             </Field>
             <Field label="TVA %">
-              <Input id="Billing.form.vat" type="number" value={form.vatRate} onChange={(e) => setForm({ ...form, vatRate: e.target.value })} />
+              <PositifInput id="Billing.form.vat" min="0" max="100" step="0.01" value={form.vatRate} onChange={(vatRate) => setForm({ ...form, vatRate })} />
             </Field>
             <Field label="Remise (%)">
-              <Input id="Billing.form.discount" type="number" min="0" max="100" value={form.discount} onChange={(e) => setForm({ ...form, discount: e.target.value })} />
+              <PositifInput id="Billing.form.discount" min="0" max="100" step="0.01" value={form.discount} onChange={(discount) => setForm({ ...form, discount })} />
             </Field>
           </div>
           <div className="space-y-2">
@@ -706,34 +745,54 @@ export function Billing() {
           </div>
           <div className="space-y-2">
             <label className="block text-sm font-medium text-gray-700">Lignes</label>
-            <div className="grid grid-cols-12 gap-2 text-sm font-medium text-gray-700">
+            <div className="grid grid-cols-[repeat(18,minmax(0,1fr))] gap-2 text-sm font-medium text-gray-700">
               <label className="col-span-1 block text-sm font-medium text-gray-700">#</label>
               <label className="col-span-5 block text-sm font-medium text-gray-700">Description</label>
-              <label className="col-span-2 block text-sm font-medium text-gray-700">Qté</label>
-              <label className="col-span-2 block text-sm font-medium text-gray-700">Prix HT</label>
-              <label className="col-span-1 block text-sm font-medium text-gray-700">Total ligne</label>
+              <div className="col-span-3 flex items-center gap-1 text-sm font-medium text-gray-700">
+                <span id="Billing.form.col.qty">Qté</span>
+                <ValidationFlag id="Billing.form.col.qty" valid={formQuantityFlag} title="Quantité invalide" showValid={false} />
+              </div>
+              <div className="col-span-3 flex items-center gap-1 text-sm font-medium text-gray-700">
+                <span id="Billing.form.col.price">Prix HT</span>
+                <ValidationFlag id="Billing.form.col.price" valid={formPriceFlag} title="Prix unitaire invalide" showValid={false} />
+              </div>
+              <label className="col-span-5 block text-right text-sm font-medium text-gray-700">Total ligne</label>
               <label className="col-span-1 block text-sm font-medium text-gray-700"></label>
             </div>
             {formLines.map((l, idx) => (
-              <div key={idx} className="grid grid-cols-12 gap-2">
+              <div key={idx} className="grid grid-cols-[repeat(18,minmax(0,1fr))] gap-2">
                 <div className="col-span-1 flex items-center text-sm">{idx + 1}</div>
                 <div className="col-span-5">
                   <Textarea id={`Billing.form.line.${idx}.desc`} rows={2} value={l.description} onChange={(e) => {
                     const next = [...formLines]; next[idx] = { ...l, description: e.target.value }; setFormLines(next)
                   }} />
                 </div>
-                <div className="col-span-2">
-                  <Input id={`Billing.form.line.${idx}.qty`} type="number" value={l.quantity} onChange={(e) => {
-                    const next = [...formLines]; next[idx] = { ...l, quantity: e.target.value }; setFormLines(next)
-                  }} />
+                <div className="col-span-3">
+                  <PositifInput
+                    id={`Billing.form.line.${idx}.qty`}
+                    min="0.01"
+                    step="any"
+                    value={l.quantity}
+                    onChange={(quantity) => setFormLines((prev) =>
+                      prev.map((line, i) => (i === idx ? { ...line, quantity } : line)))}
+                    onValidityChange={(quantityValid) => setFormLines((prev) =>
+                      prev.map((line, i) => (i === idx ? { ...line, quantityValid } : line)))}
+                  />
                 </div>
-                <div className="col-span-2">
-                  <Input id={`Billing.form.line.${idx}.price`} type="number" value={l.unitPrice} onChange={(e) => {
-                    const next = [...formLines]; next[idx] = { ...l, unitPrice: e.target.value }; setFormLines(next)
-                  }} />
+                <div className="col-span-3">
+                  <StrictPositifInput
+                    id={`Billing.form.line.${idx}.price`}
+                    min="0"
+                    step="0.01"
+                    value={l.unitPrice}
+                    onChange={(unitPrice) => setFormLines((prev) =>
+                      prev.map((line, i) => (i === idx ? { ...line, unitPrice } : line)))}
+                    onValidityChange={(priceValid) => setFormLines((prev) =>
+                      prev.map((line, i) => (i === idx ? { ...line, priceValid } : line)))}
+                  />
                 </div>
-                <div className="col-span-1 flex items-center text-sm">
-                  {((Number(l.quantity) || 0) * (Number(l.unitPrice) || 0)).toFixed(2)}
+                <div className="col-span-5 flex items-center justify-end text-sm">
+                  {formatMoney((Number(l.quantity) || 0) * (Number(l.unitPrice) || 0))}
                 </div>
                 <div className="col-span-1 flex items-center">
                   <IconButton type="button" icon="delete" variant="danger" label="Supprimer la ligne" id={`Billing.form.line.${idx}.remove`} onClick={async () => { if (await dialog.confirm('Supprimer cette ligne ?')) setFormLines(formLines.filter((_, i) => i !== idx)) }} />
@@ -749,10 +808,18 @@ export function Billing() {
               const ht = Math.max(0, sub * (1 - discount / 100))
               const ttc = ht * (1 + (Number(form.vatRate) || 0) / 100)
               return (
-                <>
-                  <span>Total HT: {ht.toFixed(2)}</span>
-                  <span>Total TTC: {ttc.toFixed(2)}</span>
-                </>
+                <table id="Billing.form.totals" className="mt-4 ml-auto text-sm">
+                  <tbody>
+                    <tr id="Billing.form.totalHt.row">
+                      <th id="Billing.form.totalHt.label" className="py-0.5 pr-6 text-right font-medium text-gray-700">Total HT</th>
+                      <td id="Billing.form.totalHt" className="py-0.5 text-right font-semibold">{formatMoney(ht)}</td>
+                    </tr>
+                    <tr id="Billing.form.totalTtc.row">
+                      <th id="Billing.form.totalTtc.label" className="py-0.5 pr-6 text-right font-medium text-gray-700">Total TTC</th>
+                      <td id="Billing.form.totalTtc" className="py-0.5 text-right font-semibold">{formatMoney(ttc)}</td>
+                    </tr>
+                  </tbody>
+                </table>
               )
             })()}
           </div>
@@ -777,10 +844,10 @@ export function Billing() {
                 </span>
               </Field>
               <Field label="TVA %">
-                <Input id="Billing.view.vat" type="number" value={editVat} disabled={locked} onChange={(e) => setEditVat(e.target.value)} />
+                <PositifInput id="Billing.view.vat" min="0" max="100" step="0.01" value={editVat} disabled={locked} onChange={setEditVat} />
               </Field>
               <Field label="Remise (%)">
-                <Input id="Billing.view.discount" type="number" min="0" max="100" value={editDiscount} disabled={locked} onChange={(e) => setEditDiscount(e.target.value)} />
+                <PositifInput id="Billing.view.discount" min="0" max="100" step="0.01" value={editDiscount} disabled={locked} onChange={setEditDiscount} />
               </Field>
             </div>
             {viewing.status === 'REJECTED' && viewing.rejectionComment && (
@@ -813,35 +880,57 @@ export function Billing() {
             <div className="space-y-2">
               <label className="block text-sm font-medium text-gray-700">Lignes</label>
               {editLines.length > 0 && (
-                <div className="grid grid-cols-12 gap-2 text-sm font-medium text-gray-700">
+                <div className="grid grid-cols-[repeat(18,minmax(0,1fr))] gap-2 text-sm font-medium text-gray-700">
                   <label className="col-span-1 block text-sm font-medium text-gray-700">#</label>
                   <label className="col-span-5 block text-sm font-medium text-gray-700">Description</label>
-                  <label className="col-span-2 block text-sm font-medium text-gray-700">Qté</label>
-                  <label className="col-span-2 block text-sm font-medium text-gray-700">Prix HT</label>
-                  <label className="col-span-1 block text-sm font-medium text-gray-700">Total ligne</label>
+                  <div className="col-span-3 flex items-center gap-1 text-sm font-medium text-gray-700">
+                    <span id="Billing.view.col.qty">Qté</span>
+                    <ValidationFlag id="Billing.view.col.qty" valid={editQuantityFlag} title="Quantité invalide" showValid={false} />
+                  </div>
+                  <div className="col-span-3 flex items-center gap-1 text-sm font-medium text-gray-700">
+                    <span id="Billing.view.col.price">Prix HT</span>
+                    <ValidationFlag id="Billing.view.col.price" valid={editPriceFlag} title="Prix unitaire invalide" showValid={false} />
+                  </div>
+                  <label className="col-span-5 block text-right text-sm font-medium text-gray-700">Total ligne</label>
                   <label className="col-span-1 block text-sm font-medium text-gray-700"></label>
                 </div>
               )}
               {editLines.map((l, idx) => (
-                <div key={idx} className="grid grid-cols-12 gap-2">
+                <div key={idx} className="grid grid-cols-[repeat(18,minmax(0,1fr))] gap-2">
                   <div className="col-span-1 flex items-center text-sm">{idx + 1}</div>
                   <div className="col-span-5">
                     <Textarea id={`Billing.view.line.${idx}.desc`} rows={2} value={l.description} disabled={locked} onChange={(e) => {
                       const next = [...editLines]; next[idx] = { ...l, description: e.target.value }; setEditLines(next)
                     }} />
                   </div>
-                  <div className="col-span-2">
-                    <Input id={`Billing.view.line.${idx}.qty`} type="number" value={l.quantity} disabled={locked} onChange={(e) => {
-                      const next = [...editLines]; next[idx] = { ...l, quantity: e.target.value }; setEditLines(next)
-                    }} />
+                  <div className="col-span-3">
+                    <PositifInput
+                      id={`Billing.view.line.${idx}.qty`}
+                      min="0.01"
+                      step="any"
+                      value={l.quantity}
+                      disabled={locked}
+                      onChange={(quantity) => setEditLines((prev) =>
+                        prev.map((line, i) => (i === idx ? { ...line, quantity } : line)))}
+                      onValidityChange={(quantityValid) => setEditLines((prev) =>
+                        prev.map((line, i) => (i === idx ? { ...line, quantityValid } : line)))}
+                    />
                   </div>
-                  <div className="col-span-2">
-                    <Input id={`Billing.view.line.${idx}.price`} type="number" value={l.unitPrice} disabled={locked} onChange={(e) => {
-                      const next = [...editLines]; next[idx] = { ...l, unitPrice: e.target.value }; setEditLines(next)
-                    }} />
+                  <div className="col-span-3">
+                    <StrictPositifInput
+                      id={`Billing.view.line.${idx}.price`}
+                      min="0"
+                      step="0.01"
+                      value={l.unitPrice}
+                      disabled={locked}
+                      onChange={(unitPrice) => setEditLines((prev) =>
+                        prev.map((line, i) => (i === idx ? { ...line, unitPrice } : line)))}
+                      onValidityChange={(priceValid) => setEditLines((prev) =>
+                        prev.map((line, i) => (i === idx ? { ...line, priceValid } : line)))}
+                    />
                   </div>
-                  <div className="col-span-1 flex items-center text-sm">
-                    {((Number(l.quantity) || 0) * (Number(l.unitPrice) || 0)).toFixed(2)}
+                  <div className="col-span-5 flex items-center justify-end text-sm">
+                    {formatMoney((Number(l.quantity) || 0) * (Number(l.unitPrice) || 0))}
                   </div>
                   <div className="col-span-1 flex items-center">
                     {!locked && (
@@ -861,10 +950,18 @@ export function Billing() {
                     const ht = Math.max(0, sub * (1 - discount / 100))
                     const ttc = ht * (1 + (Number(editVat) || 0) / 100)
                     return (
-                      <>
-                        <span>Total HT: {ht.toFixed(2)}</span>
-                        <span>Total TTC: {ttc.toFixed(2)}</span>
-                      </>
+                      <table id="Billing.view.totals" className="mt-4 ml-auto text-sm">
+                        <tbody>
+                          <tr id="Billing.view.totalHt.row">
+                            <th id="Billing.view.totalHt.label" className="py-0.5 pr-6 text-right font-medium text-gray-700">Total HT</th>
+                            <td id="Billing.view.totalHt" className="py-0.5 text-right font-semibold">{formatMoney(ht)}</td>
+                          </tr>
+                          <tr id="Billing.view.totalTtc.row">
+                            <th id="Billing.view.totalTtc.label" className="py-0.5 pr-6 text-right font-medium text-gray-700">Total TTC</th>
+                            <td id="Billing.view.totalTtc" className="py-0.5 text-right font-semibold">{formatMoney(ttc)}</td>
+                          </tr>
+                        </tbody>
+                      </table>
                     )
                   })()}
                 </div>

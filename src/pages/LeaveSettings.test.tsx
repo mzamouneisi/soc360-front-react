@@ -297,20 +297,21 @@ describe('LeaveSettings — refonte des règles', () => {
     expect(effectiveDate).not.toBe('2026-03-15')
   })
 
-  it('refuse une quantité acquise négative ou nulle', async () => {
+  it('refuse une quantité acquise nulle et nettoie le signe négatif', async () => {
     configsMock.mockResolvedValue([])
     render(<LeaveSettings />)
     await waitFor(() => expect(configsMock).toHaveBeenCalled())
     const amount = document.getElementById('LeaveSettings.config.amount') as HTMLInputElement
 
-    for (const value of ['-1', '0']) {
-      fireEvent.change(amount, { target: { value } })
-      fireEvent.submit(document.querySelector('form') as HTMLFormElement)
-      expect(saveConfigMock).not.toHaveBeenCalled()
-      await waitFor(() =>
-        expect(document.getElementById('LeaveSettings.formError')?.textContent).toContain('supérieure à 0'),
-      )
-    }
+    fireEvent.change(amount, { target: { value: '-1' } })
+    expect(amount.value).toBe('1')
+
+    fireEvent.change(amount, { target: { value: '0' } })
+    fireEvent.submit(document.querySelector('form') as HTMLFormElement)
+    expect(saveConfigMock).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(document.getElementById('LeaveSettings.formError')?.textContent).toContain('supérieure à 0'),
+    )
   })
 
   it('refuse une durée d’expiration hors bornes', async () => {

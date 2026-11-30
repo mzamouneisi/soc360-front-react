@@ -1220,6 +1220,7 @@ export interface NotificationConfigDto {
   id: number
   socId: number | null
   name: string
+  createdBy: string | null
   subject: string
   contextType: NotificationContext
   message: string

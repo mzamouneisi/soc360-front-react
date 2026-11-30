@@ -6,6 +6,7 @@ import { ApiError } from '../api/client'
 import { useAsync } from '../lib/useAsync'
 import { useSoc } from '../soc/SocContext'
 import { Button, Card, Field, Input, RefreshButton, Select } from '../components/ui'
+import { PositifInput, StrictPositifInput } from '../components/PositifInput'
 import { ErrorBlock, LoadingBlock, PageHeader, Pagination, Table } from '../components/data'
 import { Icon } from '../components/icons'
 import { dialog } from '../components/dialog'
@@ -345,7 +346,7 @@ export function LeaveSettings() {
                 <Input id="LeaveSettings.config.endDate" type="date" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
               </Field>
               <Field className="w-40" label="Quantité acquise" id="LeaveSettings.config.amount.label">
-                <Input id="LeaveSettings.config.amount" type="number" min="0.01" step="any" value={form.accrualAmount} onChange={(e) => setForm({ ...form, accrualAmount: e.target.value })} />
+                <StrictPositifInput id="LeaveSettings.config.amount" min="0.01" step="any" value={form.accrualAmount} onChange={(accrualAmount) => setForm({ ...form, accrualAmount })} />
               </Field>
               <Field className="w-40" label="Fréquence" id="LeaveSettings.config.frequency.label">
                 <Select id="LeaveSettings.config.frequency" value={form.accrualFrequency} onChange={(e) => setForm({ ...form, accrualFrequency: e.target.value as LeaveAccrualFrequency })}>
@@ -395,10 +396,10 @@ export function LeaveSettings() {
               {form.referencePeriod === 'CUSTOM' && (
                 <>
                   <Field className="w-40" label="Mois de début" id="LeaveSettings.config.referenceStartMonth.label">
-                    <Input id="LeaveSettings.config.referenceStartMonth" type="number" min="1" max="12" value={form.referenceStartMonth} onChange={(e) => setForm({ ...form, referenceStartMonth: e.target.value })} />
+                    <StrictPositifInput id="LeaveSettings.config.referenceStartMonth" min="1" max="12" value={form.referenceStartMonth} onChange={(referenceStartMonth) => setForm({ ...form, referenceStartMonth })} />
                   </Field>
                   <Field className="w-40" label="Jour de début" id="LeaveSettings.config.referenceStartDay.label">
-                    <Input id="LeaveSettings.config.referenceStartDay" type="number" min="1" max="31" value={form.referenceStartDay} onChange={(e) => setForm({ ...form, referenceStartDay: e.target.value })} />
+                    <StrictPositifInput id="LeaveSettings.config.referenceStartDay" min="1" max="31" value={form.referenceStartDay} onChange={(referenceStartDay) => setForm({ ...form, referenceStartDay })} />
                   </Field>
                 </>
               )}
@@ -419,7 +420,7 @@ export function LeaveSettings() {
               </Field>
               {form.expirationPolicy === 'AFTER_DURATION' && (
                 <Field className="w-40" label="Durée (mois)" id="LeaveSettings.config.expirationMonths.label">
-                  <Input id="LeaveSettings.config.expirationMonths" type="number" min="1" max="120" value={form.expirationMonths} onChange={(e) => setForm({ ...form, expirationMonths: e.target.value })} />
+                  <StrictPositifInput id="LeaveSettings.config.expirationMonths" min="1" max="120" value={form.expirationMonths} onChange={(expirationMonths) => setForm({ ...form, expirationMonths })} />
                 </Field>
               )}
               {form.expirationPolicy === 'FIXED_DATE' && (
@@ -429,7 +430,7 @@ export function LeaveSettings() {
               )}
               {form.expirationPolicy === 'MONTH_OF_FOLLOWING_PERIOD' && (
                 <Field className="w-40" label="Mois de la période suivante" id="LeaveSettings.config.expirationMonth.label">
-                  <Input id="LeaveSettings.config.expirationMonth" type="number" min="1" max="12" value={form.expirationMonth} onChange={(e) => setForm({ ...form, expirationMonth: e.target.value })} />
+                  <StrictPositifInput id="LeaveSettings.config.expirationMonth" min="1" max="12" value={form.expirationMonth} onChange={(expirationMonth) => setForm({ ...form, expirationMonth })} />
                 </Field>
               )}
             </div>
@@ -452,10 +453,10 @@ export function LeaveSettings() {
               {form.carryoverAllowed && (
                 <>
                   <Field className="w-48" label="Report maximum (jours)" id="LeaveSettings.config.carryoverMax.label">
-                    <Input id="LeaveSettings.config.carryoverMax" type="number" min="0" step="any" value={form.carryoverMax} onChange={(e) => setForm({ ...form, carryoverMax: e.target.value })} />
+                    <PositifInput id="LeaveSettings.config.carryoverMax" min="0" step="any" value={form.carryoverMax} onChange={(carryoverMax) => setForm({ ...form, carryoverMax })} />
                   </Field>
                   <Field className="w-56" label="Échéance du report (mois)" id="LeaveSettings.config.carryoverExpirationMonths.label">
-                    <Input id="LeaveSettings.config.carryoverExpirationMonths" type="number" min="0" value={form.carryoverExpirationMonths} onChange={(e) => setForm({ ...form, carryoverExpirationMonths: e.target.value })} />
+                    <PositifInput id="LeaveSettings.config.carryoverExpirationMonths" min="0" value={form.carryoverExpirationMonths} onChange={(carryoverExpirationMonths) => setForm({ ...form, carryoverExpirationMonths })} />
                   </Field>
                 </>
               )}
@@ -478,7 +479,7 @@ export function LeaveSettings() {
               </Field>
               {form.negativeAllowed && (
                 <Field className="w-40" label="Maximum d'anticipation (jours)" id="LeaveSettings.config.negativeLimit.label">
-                  <Input id="LeaveSettings.config.negativeLimit" type="number" min="0" step="any" value={form.negativeLimit} onChange={(e) => setForm({ ...form, negativeLimit: e.target.value })} />
+                  <PositifInput id="LeaveSettings.config.negativeLimit" min="0" step="any" value={form.negativeLimit} onChange={(negativeLimit) => setForm({ ...form, negativeLimit })} />
                 </Field>
               )}
             </div>

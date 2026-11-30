@@ -186,6 +186,7 @@ describe('Settings — couleurs CRA', () => {
     await waitFor(() => expect(getByIdMock).toHaveBeenCalledWith(5))
     const input = document.getElementById('settings.billing.vatRate.input') as HTMLInputElement
     expect(input).not.toBeNull()
+    expect(input).toHaveAttribute('data-input', 'positif')
     expect(input.value).toBe('5.5')
 
     fireEvent.change(input, { target: { value: '8.5' } })

@@ -20,6 +20,7 @@ import {
 } from '../components/data'
 import { dialog } from '../components/dialog'
 import { formatDate, formatDateTime, formatMoney } from '../lib/format'
+import { PositifInput } from '../components/PositifInput'
 import { useDynamicTranslate } from '../lib/useDynamicTranslate'
 import { useAsync } from '../lib/useAsync'
 import type { ConsultantDto, ManagerSummary, HistoConsultantDto } from '../api/types'
@@ -765,13 +766,12 @@ export function Consultants() {
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field id="Consultants.salary" label={form.employee ? tr('Consultants.salaire.de.base') : tr('Consultants.tjm.interne')}>
-              <Input
+              <PositifInput
                 id="Consultants.salary.input"
-                type="number"
                 step="0.01"
                 min="0"
                 value={form.salary}
-                onChange={(e) => setForm({ ...form, salary: e.target.value })}
+                onChange={(salary) => setForm({ ...form, salary })}
               />
             </Field>
             <Field label={tr('Consultants.devise')} id="Consultants.devise">

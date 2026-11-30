@@ -301,7 +301,7 @@ export function Suppliers() {
             </div>
           )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label={tr('Suppliers.societe.associee')} id="Suppliers.societe.associee" required invalid={!form.socId}>
+            <Field label={tr('Suppliers.societe.associee')} id="Suppliers.societe.associee" required>
               <Select id="Suppliers.societe.associee.select" value={form.socId} onChange={(e) => void selectCompany(e.target.value)}>
                 <option id="Suppliers.selectionner" value="">{tr('Suppliers.selectionner')}</option>
                 {(allSocs ?? []).map((soc) => <option key={soc.id} id={`Suppliers.societe.associee.option.${soc.id}`} value={soc.id}>{soc.name}</option>)}
@@ -314,7 +314,7 @@ export function Suppliers() {
               </Select>
             </Field>
           </div>
-          <Field label={tr('Suppliers.nom.du.fournisseur')} id="Suppliers.nom.du.fournisseur" required invalid={!form.name.trim()}>
+          <Field label={tr('Suppliers.nom.du.fournisseur')} id="Suppliers.nom.du.fournisseur" required>
             <Input id="Suppliers.nom.du.fournisseur.input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
           </Field>
           <Field label={tr('Suppliers.notes.infos.specifiques.pour.votre.societe')} id="Suppliers.notes.infos.specifiques.pour.votre.societe">

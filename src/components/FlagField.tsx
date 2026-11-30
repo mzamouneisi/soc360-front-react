@@ -1,5 +1,27 @@
 import type { ReactNode } from 'react'
 
+/** Flag seul : ✓ vert si valide, X rouge si invalide, rien si `null` (champ vide). */
+export function ValidationFlag({
+  id,
+  valid,
+  title,
+  showValid = true,
+}: {
+  id: string
+  valid: boolean | null
+  title: string
+  /** Afficher le ✓ vert pour un champ valide (par défaut). */
+  showValid?: boolean
+}) {
+  if (valid == null) return null
+  if (valid) {
+    return showValid ? (
+      <span id={`${id}.valid`} className="font-bold text-green-600" title={title}>✓</span>
+    ) : null
+  }
+  return <span id={`${id}.invalid`} className="font-bold text-red-600" title={title}>X</span>
+}
+
 /**
  * Champ avec un flag de validation : ✓ vert si valide, X rouge si invalide.
  * `valid = null` (champ vide) n'affiche aucun flag.
@@ -20,11 +42,7 @@ export function FlagField({
     <div className="space-y-1">
       <div className="flex items-center gap-2">
         <label id={id} className="block text-sm font-medium text-gray-700">{label}</label>
-        {valid == null ? null : valid ? (
-          <span id={`${id}.valid`} className="font-bold text-green-600" title={label}>✓</span>
-        ) : (
-          <span id={`${id}.invalid`} className="font-bold text-red-600" title={label}>X</span>
-        )}
+        <ValidationFlag id={id} valid={valid} title={label} />
       </div>
       {children}
     </div>

@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Prospects } from './Prospects'
 import type { ProspectDto } from '../api/types'
 
-const { findAllMock, createMock, userMock, selectedSocMock } = vi.hoisted(() => {
+const { findAllMock, createMock, convertMock, userMock, selectedSocMock } = vi.hoisted(() => {
   const initialUser: { id: number; role: string; socId: number | null; pageSize: number } = {
     id: 1,
     role: 'MANAGER',
@@ -13,6 +13,7 @@ const { findAllMock, createMock, userMock, selectedSocMock } = vi.hoisted(() => 
   return {
     findAllMock: vi.fn(),
     createMock: vi.fn().mockResolvedValue({}),
+    convertMock: vi.fn(),
     userMock: { value: initialUser },
     selectedSocMock: { value: { id: 5, name: 'SOC', country: 'FRANCE' } },
   }
@@ -26,6 +27,14 @@ vi.mock('../soc/SocContext', () => ({
   useSoc: () => ({ selectedSocId: 5, selectedSoc: selectedSocMock.value }),
 }))
 
+vi.mock('../components/dialog', () => ({
+  dialog: {
+    confirm: vi.fn().mockResolvedValue(true),
+    success: vi.fn(),
+    error: vi.fn(),
+  },
+}))
+
 vi.mock('../api/prospects', () => ({
   prospectsApi: {
     findAll: findAllMock,
@@ -34,7 +43,7 @@ vi.mock('../api/prospects', () => ({
     delete: vi.fn(),
     addNote: vi.fn(),
     deleteNote: vi.fn(),
-    convert: vi.fn(),
+    convert: convertMock,
   },
 }))
 
@@ -77,7 +86,32 @@ describe('Prospects', () => {
     expect(await screen.findByText('Société Prospective')).toBeInTheDocument()
     expect(screen.getByText('05/11/2026')).toBeInTheDocument()
     expect(document.getElementById('Prospects.row.1.status')).toBeInTheDocument()
-    expect(document.getElementById('Prospects.row.1.convert.client')).toBeInTheDocument()
+    expect(document.getElementById('Prospects.row.1.convert')).toBeInTheDocument()
+  })
+
+  it('ouvre le menu Convertir avec les choix client et fournisseur', async () => {
+    findAllMock.mockResolvedValue([prospect])
+    convertMock.mockResolvedValue({
+      ...prospect,
+      status: 'ARCHIVED',
+      convertedTo: 'CLIENT',
+      convertedAt: '2026-11-30T10:00:00Z',
+    })
+
+    render(<Prospects />)
+
+    await screen.findByText('Société Prospective')
+    fireEvent.click(document.getElementById('Prospects.row.1.convert') as HTMLElement)
+
+    await waitFor(() => expect(document.getElementById('Prospects.row.1.convertMenu')).not.toBeNull())
+    expect(document.getElementById('Prospects.row.1.convertMenu.title')).toHaveTextContent('Prospects.convertTo')
+    expect(document.getElementById('Prospects.row.1.convert.client')).not.toBeNull()
+    expect(document.getElementById('Prospects.row.1.convert.supplier')).not.toBeNull()
+
+    fireEvent.click(document.getElementById('Prospects.row.1.convert.client') as HTMLElement)
+
+    await waitFor(() => expect(convertMock).toHaveBeenCalledWith(1, 'CLIENT'))
+    await waitFor(() => expect(document.getElementById('Prospects.row.1.convertMenu')).toBeNull())
   })
 
   it('pagine la liste des notes du prospect', async () => {
@@ -166,13 +200,11 @@ describe('Prospects', () => {
 
     expect(document.getElementById('Prospects.name.required')).not.toBeNull()
     const nameInput = document.getElementById('Prospects.name.input') as HTMLInputElement
-    expect(nameInput.parentElement?.className).toContain('ring-red-500')
+    const label = document.getElementById('Prospects.name') as HTMLElement
+    expect((label.textContent?.match(/\*/g) ?? []).length).toBe(1)
     expect((document.getElementById('Prospects.create') as HTMLButtonElement).disabled).toBe(true)
 
     fireEvent.change(nameInput, { target: { value: 'Nouveau prospect' } })
-    expect(
-      (document.getElementById('Prospects.name.input') as HTMLInputElement).parentElement?.className,
-    ).not.toContain('ring-red-500')
     expect((document.getElementById('Prospects.create') as HTMLButtonElement).disabled).toBe(false)
   })
 

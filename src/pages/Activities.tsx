@@ -12,8 +12,10 @@ import { useDynamicTranslate } from '../lib/useDynamicTranslate'
 import { useSoc } from '../soc/SocContext'
 import { Field, IconButton, InlineButton, Input, RefreshButton, Select } from '../components/ui'
 import { Badge, EmptyState, ErrorBlock, LoadingBlock, Modal, PageHeader, Table } from '../components/data'
+import { ValidationFlag } from '../components/FlagField'
 import { dialog } from '../components/dialog'
 import { formatMoney } from '../lib/format'
+import { PositifInput, isPositiveValue } from '../components/PositifInput'
 import type { ActivityDto, ActivityTypeDto, ProjectDto, SocDto } from '../api/types'
 
 interface FormState {
@@ -68,6 +70,7 @@ export function Activities() {
   const [modalOpen, setModalOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [priceValid, setPriceValid] = useState<boolean | null>(null)
   const [consultantFilter, setConsultantFilter] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
 
@@ -120,6 +123,7 @@ export function Activities() {
     })
     setEditing(null)
     setFormError(null)
+    setPriceValid(null)
     setModalOpen(true)
   }
 
@@ -142,6 +146,7 @@ export function Activities() {
     })
     setEditing(activity)
     setFormError(null)
+    setPriceValid(null)
     setModalOpen(true)
   }
 
@@ -166,6 +171,11 @@ export function Activities() {
     }
     if (form.startDate && form.endDate && form.endDate < form.startDate) {
       setFormError(tr('Activities.date.fin.invalide'))
+      return
+    }
+    const priceText = form.price.trim()
+    if (priceText !== '' && (priceValid === false || !Number.isFinite(Number(priceText)) || Number(priceText) < 0)) {
+      setFormError('Le prix doit être un nombre positif ou nul.')
       return
     }
     if (!form.regie) {
@@ -532,14 +542,25 @@ export function Activities() {
                 ))}
               </Select>
             </Field>
-            <Field label={tr('Activities.prix')} id="Activities.prix">
-              <Input
+            <Field
+              label={tr('Activities.prix')}
+              id="Activities.prix"
+              flag={
+                <ValidationFlag
+                  id="Activities.prix"
+                  valid={priceValid ?? isPositiveValue(form.price, false)}
+                  title="Prix valide"
+                  showValid={false}
+                />
+              }
+            >
+              <PositifInput
                 id="Activities.prix.input"
-                type="number"
                 step="0.01"
                 min="0"
                 value={form.price}
-                onChange={(e) => setForm({ ...form, price: e.target.value })}
+                onChange={(price) => setForm({ ...form, price })}
+                onValidityChange={setPriceValid}
               />
             </Field>
             <Field label={tr('Activities.devise')} id="Activities.devise">
