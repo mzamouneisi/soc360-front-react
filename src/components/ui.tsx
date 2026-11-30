@@ -199,19 +199,32 @@ export function Field({
   label,
   id,
   error,
+  required = false,
+  invalid = false,
   className = '',
   children,
 }: {
   label: string
   id?: string
   error?: string
+  /** Champ obligatoire : étoile rouge à côté du libellé. */
+  required?: boolean
+  /** Champ obligatoire vide : cadre rouge autour du champ. */
+  invalid?: boolean
   className?: string
   children: ReactNode
 }) {
   return (
     <div className={`space-y-1 ${className}`}>
-      <label id={id} className="block text-sm font-medium text-gray-700">{label}</label>
-      {children}
+      <label id={id} className="block text-sm font-medium text-gray-700">
+        {label}
+        {required && (
+          <span id={id ? `${id}.required` : undefined} className="ml-1 font-bold text-red-600" title="Champ obligatoire">*</span>
+        )}
+      </label>
+      {invalid ? (
+        <div className="rounded-xl ring-2 ring-red-500">{children}</div>
+      ) : children}
       {error && <p id={id ? `${id}.error` : undefined} className="text-xs text-red-600">{error}</p>}
     </div>
   )

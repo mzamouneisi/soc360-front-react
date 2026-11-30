@@ -64,8 +64,10 @@ describe('Clients — contrôles de saisie', () => {
   it('affiche des flags vert/rouge pour l’email et le téléphone', async () => {
     await openBlankForm()
 
-    expect(document.getElementById('Clients.e.mail.du.contact.invalid')).toHaveTextContent('X')
-    expect(document.getElementById('Clients.telephone.invalid')).toHaveTextContent('X')
+    expect(document.getElementById('Clients.e.mail.du.contact.invalid')).toBeNull()
+    expect(document.getElementById('Clients.telephone.invalid')).toBeNull()
+    expect(document.getElementById('Clients.e.mail.du.contact.valid')).toBeNull()
+    expect(document.getElementById('Clients.telephone.valid')).toBeNull()
 
     fireEvent.change(document.getElementById('Clients.e.mail.du.contact.input') as HTMLInputElement, {
       target: { value: 'contact@test.fr' },
@@ -90,6 +92,29 @@ describe('Clients — contrôles de saisie', () => {
       expect(document.getElementById('Clients.e.mail.du.contact.invalid')).not.toBeNull(),
     )
     expect(document.getElementById('Clients.telephone.invalid')).not.toBeNull()
+  })
+
+  it('marque les champs obligatoires et bloque la création tant qu’ils sont vides', async () => {
+    await openBlankForm()
+
+    expect(document.getElementById('Clients.nom.du.client.required')).not.toBeNull()
+    expect(document.getElementById('Clients.societe.associee.required')).not.toBeNull()
+    const nameInput = document.getElementById('Clients.nom.du.client.input') as HTMLInputElement
+    const socSelect = document.getElementById('Clients.societe.associee.select') as HTMLSelectElement
+    const create = document.getElementById('common.create') as HTMLButtonElement
+    expect(nameInput.parentElement?.className).toContain('ring-red-500')
+    expect(socSelect.closest('.ring-red-500')).not.toBeNull()
+    expect(create.disabled).toBe(true)
+
+    fireEvent.change(nameInput, { target: { value: 'Client test' } })
+    expect(
+      (document.getElementById('Clients.nom.du.client.input') as HTMLInputElement).parentElement?.className,
+    ).not.toContain('ring-red-500')
+    expect((document.getElementById('common.create') as HTMLButtonElement).disabled).toBe(true)
+
+    fireEvent.change(socSelect, { target: { value: '10' } })
+    expect(document.getElementById('Clients.societe.associee.select')?.closest('.ring-red-500')).toBeNull()
+    expect((document.getElementById('common.create') as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('refuse un email invalide', async () => {

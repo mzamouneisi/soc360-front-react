@@ -99,24 +99,35 @@ export function Prospects() {
   const addressVerification = useRef(0)
   const cityVerification = useRef(0)
   const countrySuggestions = findCountrySuggestions(form.country)
-  const countryValid = isKnownCountry(form.country)
-  const postalCodeValid = (() => {
-    const postalCode = form.postalCode.trim()
-    if (!postalCode) return false
-    return isFranceCountry(form.country)
-      ? /^\d{5}$/.test(postalCode)
-      : /^[A-Za-z0-9 \-]{2,20}$/.test(postalCode)
-  })()
-  const emailValid = (() => {
-    const email = form.contactEmail.trim()
-    return !!email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)
-  })()
-  const phoneValid = (() => {
-    const phone = form.contactPhone.trim()
-    return !!phone && isValidPhone(phone)
-  })()
-  // Le flag de la carte Adresse est vert uniquement si les 4 champs sont valides.
-  const addressGreen = countryValid && postalCodeValid && cityValid && streetValid
+  const countryValue = form.country.trim()
+  const postalValue = form.postalCode.trim()
+  const cityValue = form.city.trim()
+  const streetValue = form.street.trim()
+  const countryValid: boolean | null = countryValue ? isKnownCountry(form.country) : null
+  const postalCodeValid: boolean | null = postalValue
+    ? (isFranceCountry(form.country)
+      ? /^\d{5}$/.test(postalValue)
+      : /^[A-Za-z0-9 \-]{2,20}$/.test(postalValue))
+    : null
+  const emailValue = form.contactEmail.trim()
+  const emailValid: boolean | null = emailValue
+    ? /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailValue)
+    : null
+  const phoneValue = form.contactPhone.trim()
+  const phoneValid: boolean | null = phoneValue ? isValidPhone(phoneValue) : null
+  const cityFlag: boolean | null = cityValue ? cityValid : null
+  const streetFlag: boolean | null = streetValue ? streetValid : null
+  const addressFilled = Boolean(countryValue || postalValue || cityValue || streetValue)
+  const addressHasInvalid = countryValid === false || postalCodeValid === false
+    || cityFlag === false || streetFlag === false
+  // Aucun X pour des champs simplement vides : X seulement si une valeur saisie est invalide,
+  // ✓ seulement si toute l'adresse est renseignée et valide.
+  const addressGreen: boolean | null = addressHasInvalid
+    ? false
+    : addressFilled && countryValid === true && postalCodeValid === true
+      && cityFlag === true && streetFlag === true
+      ? true
+      : null
 
   function resetAddressFlags() {
     addressVerification.current += 1
@@ -586,7 +597,7 @@ export function Prospects() {
               label={editing ? tr('common.save') : tr('common.create')}
               variant="primary"
               onClick={handleSubmit as never}
-              disabled={submitting}
+              disabled={submitting || !form.name.trim()}
               loading={submitting}
               id={editing ? 'Prospects.save' : 'Prospects.create'}
             />
@@ -600,7 +611,7 @@ export function Prospects() {
             </div>
           )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label={tr('Prospects.name')} id="Prospects.name">
+            <Field label={tr('Prospects.name')} id="Prospects.name" required invalid={!form.name.trim()}>
               <Input
                 id="Prospects.name.input"
                 value={form.name}
@@ -646,11 +657,12 @@ export function Prospects() {
               <h3 id="Prospects.address" className="text-sm font-semibold text-gray-900">
                 {tr('Prospects.address')}
               </h3>
-              {addressGreen ? (
+              {addressGreen === true && (
                 <span id="Prospects.address.valid" className="font-bold text-green-600" title={tr('Prospects.address')}>
                   ✓
                 </span>
-              ) : (
+              )}
+              {addressGreen === false && (
                 <span id="Prospects.address.invalid" className="font-bold text-red-600" title={tr('Prospects.address')}>
                   X
                 </span>
@@ -677,7 +689,7 @@ export function Prospects() {
                   onChange={(event) => void handlePostalCodeChange(event.target.value)}
                 />
               </FlagField>
-              <FlagField label={tr('Prospects.city')} id="Prospects.city" valid={cityValid}>
+              <FlagField label={tr('Prospects.city')} id="Prospects.city" valid={cityFlag}>
                 <Input
                   id="Prospects.city.input"
                   value={form.city}
@@ -685,7 +697,7 @@ export function Prospects() {
                   onBlur={() => void handleCityBlur()}
                 />
               </FlagField>
-              <FlagField label={tr('Prospects.street')} id="Prospects.street" valid={streetValid}>
+              <FlagField label={tr('Prospects.street')} id="Prospects.street" valid={streetFlag}>
                 <div className="relative">
                   <Input
                     id="Prospects.street.input"

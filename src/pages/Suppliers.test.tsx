@@ -66,8 +66,10 @@ describe('Suppliers — contrôles de saisie', () => {
     await waitFor(() => expect(document.getElementById('Suppliers.nouveau.fournisseur')).not.toBeNull())
     fireEvent.click(document.getElementById('Suppliers.nouveau.fournisseur') as HTMLElement)
 
-    expect(document.getElementById('Suppliers.e.mail.du.contact.invalid')).toHaveTextContent('X')
-    expect(document.getElementById('Suppliers.telephone.invalid')).toHaveTextContent('X')
+    expect(document.getElementById('Suppliers.e.mail.du.contact.invalid')).toBeNull()
+    expect(document.getElementById('Suppliers.telephone.invalid')).toBeNull()
+    expect(document.getElementById('Suppliers.e.mail.du.contact.valid')).toBeNull()
+    expect(document.getElementById('Suppliers.telephone.valid')).toBeNull()
 
     fireEvent.change(document.getElementById('Suppliers.e.mail.du.contact.input') as HTMLInputElement, {
       target: { value: 'contact@test.fr' },
@@ -92,6 +94,31 @@ describe('Suppliers — contrôles de saisie', () => {
       expect(document.getElementById('Suppliers.e.mail.du.contact.invalid')).not.toBeNull(),
     )
     expect(document.getElementById('Suppliers.telephone.invalid')).not.toBeNull()
+  })
+
+  it('marque les champs obligatoires et bloque la création tant qu’ils sont vides', async () => {
+    render(<Suppliers />)
+    await waitFor(() => expect(document.getElementById('Suppliers.nouveau.fournisseur')).not.toBeNull())
+    fireEvent.click(document.getElementById('Suppliers.nouveau.fournisseur') as HTMLElement)
+
+    expect(document.getElementById('Suppliers.nom.du.fournisseur.required')).not.toBeNull()
+    expect(document.getElementById('Suppliers.societe.associee.required')).not.toBeNull()
+    const nameInput = document.getElementById('Suppliers.nom.du.fournisseur.input') as HTMLInputElement
+    const socSelect = document.getElementById('Suppliers.societe.associee.select') as HTMLSelectElement
+    const create = document.getElementById('common.create') as HTMLButtonElement
+    expect(nameInput.parentElement?.className).toContain('ring-red-500')
+    expect(socSelect.closest('.ring-red-500')).not.toBeNull()
+    expect(create.disabled).toBe(true)
+
+    fireEvent.change(nameInput, { target: { value: 'Fournisseur test' } })
+    expect(
+      (document.getElementById('Suppliers.nom.du.fournisseur.input') as HTMLInputElement).parentElement?.className,
+    ).not.toContain('ring-red-500')
+    expect((document.getElementById('common.create') as HTMLButtonElement).disabled).toBe(true)
+
+    fireEvent.change(socSelect, { target: { value: '10' } })
+    expect(document.getElementById('Suppliers.societe.associee.select')?.closest('.ring-red-500')).toBeNull()
+    expect((document.getElementById('common.create') as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('refuse un email invalide', async () => {

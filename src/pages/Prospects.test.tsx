@@ -148,13 +148,32 @@ describe('Prospects', () => {
     expect(document.getElementById('Prospects.kind.input')).toBeInTheDocument()
     expect(document.getElementById('Prospects.address.card')).toBeInTheDocument()
     expect(document.getElementById('Prospects.address')).toHaveTextContent('Prospects.address')
-    expect(document.getElementById('Prospects.address.invalid')).toHaveTextContent('X')
-    expect(document.getElementById('Prospects.email.invalid')).toHaveTextContent('X')
-    expect(document.getElementById('Prospects.phone.invalid')).toHaveTextContent('X')
+    expect(document.getElementById('Prospects.address.invalid')).toBeNull()
+    expect(document.getElementById('Prospects.address.valid')).toBeNull()
+    expect(document.getElementById('Prospects.email.invalid')).toBeNull()
+    expect(document.getElementById('Prospects.phone.invalid')).toBeNull()
     expect(document.getElementById('Prospects.country.valid')).toBeInTheDocument()
-    expect(document.getElementById('Prospects.postalCode.invalid')).toBeInTheDocument()
-    expect(document.getElementById('Prospects.city.invalid')).toBeInTheDocument()
-    expect(document.getElementById('Prospects.street.invalid')).toBeInTheDocument()
+    expect(document.getElementById('Prospects.postalCode.invalid')).toBeNull()
+    expect(document.getElementById('Prospects.city.invalid')).toBeNull()
+    expect(document.getElementById('Prospects.street.invalid')).toBeNull()
+  })
+
+  it('marque le nom obligatoire et bloque la création tant qu’il est vide', async () => {
+    findAllMock.mockResolvedValue([])
+
+    render(<Prospects />)
+    fireEvent.click(document.getElementById('Prospects.new') as HTMLElement)
+
+    expect(document.getElementById('Prospects.name.required')).not.toBeNull()
+    const nameInput = document.getElementById('Prospects.name.input') as HTMLInputElement
+    expect(nameInput.parentElement?.className).toContain('ring-red-500')
+    expect((document.getElementById('Prospects.create') as HTMLButtonElement).disabled).toBe(true)
+
+    fireEvent.change(nameInput, { target: { value: 'Nouveau prospect' } })
+    expect(
+      (document.getElementById('Prospects.name.input') as HTMLInputElement).parentElement?.className,
+    ).not.toContain('ring-red-500')
+    expect((document.getElementById('Prospects.create') as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('affiche des flags pour pays, code postal, ville et rue', async () => {
@@ -258,7 +277,7 @@ describe('Prospects', () => {
     expect(document.getElementById('Prospects.phone.invalid')).not.toBeNull()
   })
 
-  it('affiche X en rouge par défaut puis le flag si l’adresse existe', async () => {
+  it('n’affiche pas de X pour une adresse vide puis le flag si l’adresse existe', async () => {
     await openCreateForm()
     vi.stubGlobal('fetch', vi.fn(async () => ({
       ok: true,
@@ -267,9 +286,8 @@ describe('Prospects', () => {
       }),
     })))
 
-    const invalid = document.getElementById('Prospects.address.invalid')
-    expect(invalid?.textContent).toBe('X')
-    expect(invalid?.className).toContain('text-red-600')
+    expect(document.getElementById('Prospects.address.invalid')).toBeNull()
+    expect(document.getElementById('Prospects.address.valid')).toBeNull()
 
     fireEvent.change(document.getElementById('Prospects.postalCode.input') as HTMLInputElement, {
       target: { value: '75001' },

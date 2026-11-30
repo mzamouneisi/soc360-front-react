@@ -71,8 +71,11 @@ export function Suppliers() {
   const [modalOpen, setModalOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
-  const emailValid = !!form.contactEmail.trim() && isValidEmail(form.contactEmail)
-  const phoneValid = !!form.contactPhone.trim() && isValidPhone(form.contactPhone)
+  const emailValue = form.contactEmail.trim()
+  const phoneValue = form.contactPhone.trim()
+  const emailValid = emailValue ? isValidEmail(emailValue) : null
+  const phoneValid = phoneValue ? isValidPhone(phoneValue) : null
+  const formIsValid = form.name.trim() !== '' && form.socId !== ''
 
   function applyCompany(company: CompanyLookup | null) {
     if (!company) return
@@ -285,7 +288,7 @@ export function Suppliers() {
               label={editing ? tr('common.save') : tr('common.create')}
               variant="primary"
               onClick={handleSubmit as never}
-              disabled={submitting} loading={submitting}
+              disabled={submitting || !formIsValid} loading={submitting}
               id={editing ? 'common.save' : 'common.create'}
             />
           </>
@@ -298,7 +301,7 @@ export function Suppliers() {
             </div>
           )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label={tr('Suppliers.societe.associee')} id="Suppliers.societe.associee">
+            <Field label={tr('Suppliers.societe.associee')} id="Suppliers.societe.associee" required invalid={!form.socId}>
               <Select id="Suppliers.societe.associee.select" value={form.socId} onChange={(e) => void selectCompany(e.target.value)}>
                 <option id="Suppliers.selectionner" value="">{tr('Suppliers.selectionner')}</option>
                 {(allSocs ?? []).map((soc) => <option key={soc.id} id={`Suppliers.societe.associee.option.${soc.id}`} value={soc.id}>{soc.name}</option>)}
@@ -311,7 +314,7 @@ export function Suppliers() {
               </Select>
             </Field>
           </div>
-          <Field label={tr('Suppliers.nom.du.fournisseur')} id="Suppliers.nom.du.fournisseur">
+          <Field label={tr('Suppliers.nom.du.fournisseur')} id="Suppliers.nom.du.fournisseur" required invalid={!form.name.trim()}>
             <Input id="Suppliers.nom.du.fournisseur.input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
           </Field>
           <Field label={tr('Suppliers.notes.infos.specifiques.pour.votre.societe')} id="Suppliers.notes.infos.specifiques.pour.votre.societe">
