@@ -1,6 +1,6 @@
 import { PublicBillingDocument } from '../components/PublicBillingDocument'
 
-/** Page publique d'un devis : code d'accès, récapitulatif, validation / rejet. */
+/** Page publique d'un devis : lien sécurisé, récapitulatif, validation / rejet. */
 export function PublicQuote() {
   return (
     <PublicBillingDocument

@@ -1,6 +1,6 @@
 import { PublicBillingDocument } from '../components/PublicBillingDocument'
 
-/** Page publique d'une facture : code d'accès, récapitulatif, validation / rejet / paiement. */
+/** Page publique d'une facture : lien sécurisé, récapitulatif, validation / rejet / paiement. */
 export function PublicInvoice() {
   return (
     <PublicBillingDocument

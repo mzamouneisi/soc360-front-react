@@ -1,18 +1,17 @@
-import { useState } from 'react'
-import type { FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { publicBillingApi } from '../api/billing'
 import { BILLING_STATUS_LABELS } from '../lib/billingStatus'
 import { formatMoney } from '../lib/format'
-import { Badge, ErrorBlock, PageHeader } from './data'
+import { Badge, ErrorBlock, LoadingBlock, PageHeader } from './data'
 import { Button, Card } from './ui'
 import { dialog } from './dialog'
 import type { PublicBillingDto } from '../api/types'
 
 /**
- * Page publique d'un devis/facture : le client saisit le code d'accès reçu par email, consulte
- * le récapitulatif puis valide ou rejette le document (commentaire obligatoire au rejet).
+ * Page publique d'un devis/facture : le client accède via le lien sécurisé (jeton 256 bits
+ * à durée limitée) puis valide, rejette ou paie le document. Aucun code statique.
  */
 export function PublicBillingDocument({
   idPrefix,
@@ -24,33 +23,36 @@ export function PublicBillingDocument({
   accessTitle: string
 }) {
   const { token = '' } = useParams<{ token: string }>()
-  const label = kind === 'QUOTE' ? 'devis' : 'facture'
-  const [code, setCode] = useState('')
   const [data, setData] = useState<PublicBillingDto | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [acting, setActing] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function submitCode(event: FormEvent) {
-    event.preventDefault()
+  useEffect(() => {
+    let cancelled = false
     if (!token) {
       setError('Document introuvable.')
+      setLoading(false)
       return
     }
     setLoading(true)
     setError(null)
-    try {
-      setData(await publicBillingApi.access(token, code.trim()))
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Impossible d'accéder au document.")
-    } finally {
-      setLoading(false)
-    }
-  }
+    publicBillingApi.get(token)
+      .then((document) => {
+        if (!cancelled) setData(document)
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof ApiError ? err.message : 'Document introuvable.')
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [token])
 
   async function openPdf() {
     try {
-      const url = await publicBillingApi.pdfUrl(token, code.trim())
+      const url = await publicBillingApi.pdfUrl(token)
       window.open(url, '_blank', 'noopener')
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'PDF indisponible.')
@@ -62,8 +64,8 @@ export function PublicBillingDocument({
     setError(null)
     try {
       const updated = kindOfAction === 'validate'
-        ? await publicBillingApi.validate(token, code.trim())
-        : await publicBillingApi.pay(token, code.trim())
+        ? await publicBillingApi.validate(token)
+        : await publicBillingApi.pay(token)
       setData(updated)
       dialog.success(kindOfAction === 'validate' ? 'Document validé.' : 'Paiement enregistré.')
     } catch (err) {
@@ -93,7 +95,7 @@ export function PublicBillingDocument({
     setActing(true)
     setError(null)
     try {
-      setData(await publicBillingApi.reject(token, code.trim(), comment.trim()))
+      setData(await publicBillingApi.reject(token, comment.trim()))
       dialog.success('Document rejeté.')
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Opération impossible.')
@@ -102,41 +104,20 @@ export function PublicBillingDocument({
     }
   }
 
-  if (!data) {
+  if (loading) {
+    return <div className="mx-auto max-w-3xl p-6"><LoadingBlock /></div>
+  }
+  if (error || !data) {
     return (
-      <div className="mx-auto max-w-xl p-6">
+      <div className="mx-auto max-w-3xl p-6">
         <PageHeader title={accessTitle} titleId={`${idPrefix}.title`} />
-        <Card id={`${idPrefix}.accessCard`} className="p-6">
-          <p id={`${idPrefix}.intro`} className="text-sm text-gray-600">
-            Saisissez le code d'accès reçu par email pour consulter votre {label}.
-          </p>
-          <form
-            id={`${idPrefix}.accessForm`}
-            className="mt-4 flex flex-col gap-3 sm:flex-row"
-            onSubmit={(event) => void submitCode(event)}
-          >
-            <input
-              id={`${idPrefix}.code`}
-              className="w-full rounded-xl border border-gray-300 px-3 py-2 font-mono text-sm uppercase tracking-widest focus:border-brand-500 focus:outline-none"
-              value={code}
-              autoFocus
-              maxLength={12}
-              autoComplete="one-time-code"
-              placeholder="Code d'accès"
-              onChange={(event) => setCode(event.target.value.toUpperCase())}
-            />
-            <Button id={`${idPrefix}.access`} type="submit" disabled={loading || code.trim() === ''}>
-              Accéder
-            </Button>
-          </form>
-          {error && <ErrorBlock id={`${idPrefix}.accessError`} message={error} />}
-        </Card>
+        <ErrorBlock id={`${idPrefix}.error`} message={error ?? 'Document introuvable.'} />
       </div>
     )
   }
 
   const closed = data.status === 'PAID' || data.status === 'CANCELLED'
-  const canValidate = !closed && data.status !== 'VALIDATED'
+  const canValidate = !closed && data.status !== 'VALIDATED' && data.status !== 'REJECTED'
   const canReject = !closed && data.status !== 'REJECTED' && data.status !== 'VALIDATED'
   const canPay = kind === 'INVOICE' && data.status === 'VALIDATED'
 

@@ -5,8 +5,8 @@ import { PublicQuote } from './PublicQuote'
 import { dialog } from '../components/dialog'
 import type { PublicBillingDto } from '../api/types'
 
-const { accessMock, validateMock, rejectMock, pdfMock } = vi.hoisted(() => ({
-  accessMock: vi.fn(),
+const { getMock, validateMock, rejectMock, pdfMock } = vi.hoisted(() => ({
+  getMock: vi.fn(),
   validateMock: vi.fn(),
   rejectMock: vi.fn(),
   pdfMock: vi.fn(),
@@ -14,7 +14,7 @@ const { accessMock, validateMock, rejectMock, pdfMock } = vi.hoisted(() => ({
 
 vi.mock('../api/billing', () => ({
   publicBillingApi: {
-    access: accessMock,
+    get: getMock,
     validate: validateMock,
     reject: rejectMock,
     pdfUrl: pdfMock,
@@ -55,85 +55,74 @@ function renderPage() {
   )
 }
 
-function accessQuote() {
-  const input = document.getElementById('PublicQuote.code') as HTMLInputElement
-  fireEvent.change(input, { target: { value: 'abcd2345' } })
-  fireEvent.click(document.getElementById('PublicQuote.access') as HTMLElement)
-}
-
 afterEach(() => {
   vi.clearAllMocks()
 })
 
 describe('PublicQuote', () => {
-  it('exige le code d’accès avant d’afficher le devis', () => {
+  it('affiche le devis via le lien sécurisé', async () => {
+    getMock.mockResolvedValue(quote)
+
     renderPage()
-
-    expect(document.getElementById('PublicQuote.code')).not.toBeNull()
-    expect(document.getElementById('PublicQuote.card')).toBeNull()
-  })
-
-  it('refuse un code invalide', async () => {
-    accessMock.mockRejectedValue(new Error('Code d’accès invalide'))
-    renderPage()
-
-    accessQuote()
-
-    await waitFor(() => expect(accessMock).toHaveBeenCalledWith('tok-devis', 'ABCD2345'))
-    await waitFor(() => expect(document.getElementById('PublicQuote.accessError')).not.toBeNull())
-  })
-
-  it('affiche le récapitulatif et valide le devis', async () => {
-    accessMock.mockResolvedValue(quote)
-    validateMock.mockResolvedValue({ ...quote, status: 'VALIDATED' })
-    renderPage()
-
-    accessQuote()
 
     await waitFor(() => expect(document.getElementById('PublicQuote.status')).not.toBeNull())
+    expect(getMock).toHaveBeenCalledWith('tok-devis')
     expect(document.getElementById('PublicQuote.number')).toHaveTextContent('D-2026-001')
     expect(document.getElementById('PublicQuote.status')).toHaveTextContent('Envoyé')
+  })
 
+  it('affiche une erreur si le lien est invalide ou expiré', async () => {
+    getMock.mockRejectedValue(new Error('Lien expiré'))
+
+    renderPage()
+
+    await waitFor(() => expect(document.getElementById('PublicQuote.error')).not.toBeNull())
+  })
+
+  it('valide le devis et masque le bouton Rejeter', async () => {
+    getMock.mockResolvedValue(quote)
+    validateMock.mockResolvedValue({ ...quote, status: 'VALIDATED' })
+
+    renderPage()
+
+    await waitFor(() => expect(document.getElementById('PublicQuote.validate')).not.toBeNull())
     fireEvent.click(document.getElementById('PublicQuote.validate') as HTMLElement)
 
-    await waitFor(() => expect(validateMock).toHaveBeenCalledWith('tok-devis', 'ABCD2345'))
+    await waitFor(() => expect(validateMock).toHaveBeenCalledWith('tok-devis'))
     await waitFor(() => expect(document.getElementById('PublicQuote.status')).toHaveTextContent('Validée'))
     expect(document.getElementById('PublicQuote.validatedNotice')).not.toBeNull()
     expect(document.getElementById('PublicQuote.reject')).toBeNull()
   })
 
-  it('ouvre le PDF public avec le code d’accès', async () => {
-    accessMock.mockResolvedValue(quote)
+  it('ouvre le PDF public avec le jeton', async () => {
+    getMock.mockResolvedValue(quote)
     pdfMock.mockResolvedValue('blob:pdf')
     const open = vi.spyOn(window, 'open').mockImplementation(() => null)
 
     renderPage()
-    accessQuote()
 
     await waitFor(() => expect(document.getElementById('PublicQuote.pdf')).not.toBeNull())
     fireEvent.click(document.getElementById('PublicQuote.pdf') as HTMLElement)
 
-    await waitFor(() => expect(pdfMock).toHaveBeenCalledWith('tok-devis', 'ABCD2345'))
+    await waitFor(() => expect(pdfMock).toHaveBeenCalledWith('tok-devis'))
     expect(open).toHaveBeenCalledWith('blob:pdf', '_blank', 'noopener')
     open.mockRestore()
   })
 
   it('rejette le devis avec un commentaire', async () => {
-    accessMock.mockResolvedValue(quote)
+    getMock.mockResolvedValue(quote)
     rejectMock.mockResolvedValue({ ...quote, status: 'REJECTED', rejectionComment: 'Trop cher' })
-    renderPage()
 
-    accessQuote()
+    renderPage()
 
     await waitFor(() => expect(document.getElementById('PublicQuote.reject')).not.toBeNull())
     fireEvent.click(document.getElementById('PublicQuote.reject') as HTMLElement)
 
-    await waitFor(() => expect(rejectMock).toHaveBeenCalledWith('tok-devis', 'ABCD2345', 'Trop cher'))
+    await waitFor(() => expect(rejectMock).toHaveBeenCalledWith('tok-devis', 'Trop cher'))
     expect(vi.mocked(dialog.prompt).mock.calls[0][2]).toMatchObject({ multiline: true })
     await waitFor(() => expect(document.getElementById('PublicQuote.status')).toHaveTextContent('Rejeté'))
-    expect(document.getElementById('PublicQuote.rejectedNotice')).not.toBeNull()
     expect(document.getElementById('PublicQuote.rejectionComment')).toHaveTextContent('Trop cher')
-    expect(document.getElementById('PublicQuote.validate')).not.toBeNull()
+    expect(document.getElementById('PublicQuote.validate')).toBeNull()
     expect(document.getElementById('PublicQuote.reject')).toBeNull()
   })
 })
