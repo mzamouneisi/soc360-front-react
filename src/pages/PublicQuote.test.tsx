@@ -5,10 +5,11 @@ import { PublicQuote } from './PublicQuote'
 import { dialog } from '../components/dialog'
 import type { PublicBillingDto } from '../api/types'
 
-const { accessMock, validateMock, rejectMock } = vi.hoisted(() => ({
+const { accessMock, validateMock, rejectMock, pdfMock } = vi.hoisted(() => ({
   accessMock: vi.fn(),
   validateMock: vi.fn(),
   rejectMock: vi.fn(),
+  pdfMock: vi.fn(),
 }))
 
 vi.mock('../api/billing', () => ({
@@ -16,6 +17,7 @@ vi.mock('../api/billing', () => ({
     access: accessMock,
     validate: validateMock,
     reject: rejectMock,
+    pdfUrl: pdfMock,
   },
 }))
 
@@ -36,6 +38,7 @@ const quote: PublicBillingDto = {
   clientName: 'Client Test',
   vatRate: 20,
   discount: 0,
+  discountType: 'PERCENT',
   totalHt: 100,
   totalTtc: 120,
   rejectionComment: null,
@@ -97,6 +100,22 @@ describe('PublicQuote', () => {
     await waitFor(() => expect(document.getElementById('PublicQuote.status')).toHaveTextContent('Validée'))
     expect(document.getElementById('PublicQuote.validatedNotice')).not.toBeNull()
     expect(document.getElementById('PublicQuote.reject')).toBeNull()
+  })
+
+  it('ouvre le PDF public avec le code d’accès', async () => {
+    accessMock.mockResolvedValue(quote)
+    pdfMock.mockResolvedValue('blob:pdf')
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null)
+
+    renderPage()
+    accessQuote()
+
+    await waitFor(() => expect(document.getElementById('PublicQuote.pdf')).not.toBeNull())
+    fireEvent.click(document.getElementById('PublicQuote.pdf') as HTMLElement)
+
+    await waitFor(() => expect(pdfMock).toHaveBeenCalledWith('tok-devis', 'ABCD2345'))
+    expect(open).toHaveBeenCalledWith('blob:pdf', '_blank', 'noopener')
+    open.mockRestore()
   })
 
   it('rejette le devis avec un commentaire', async () => {

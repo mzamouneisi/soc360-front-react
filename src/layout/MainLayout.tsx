@@ -10,6 +10,7 @@ import { NotificationBell } from './NotificationBell'
 import { GlobalLoading } from '../components/GlobalLoading'
 import { useI18n } from '../i18n'
 import { LanguageSelector } from '../i18n/LanguageSelector'
+import { dialog } from '../components/dialog'
 import { SocBrandLogo } from './SocBrandLogo'
 import { isNavItemVisible } from './navVisibility'
 
@@ -129,10 +130,20 @@ function HorlogeNumerique() {
 export function MainLayout() {
   const { user, logout } = useAuth()
   const { t } = useI18n()
+
+  async function confirmLogout() {
+    const ok = await dialog.confirm(t('app.logoutConfirm'), {
+      variant: 'warning',
+      danger: true,
+      okLabel: t('app.logout'),
+    })
+    if (ok) logout()
+  }
+
   if (!user) return null
 
   const isAdmin = user.role === 'ADMIN'
-  const _LAST_COMMIT_ = '2026_11_30_18_43_36'
+  const _LAST_COMMIT_ = '2026_12_01_16_30_46'
 
   const sections: NavSection[] = [
     {
@@ -291,14 +302,14 @@ export function MainLayout() {
             </NavLink>
             <button
               id="app.logout"
-              onClick={logout}
-              className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-gray-600 transition hover:bg-red-50 hover:text-red-600"
+              onClick={() => void confirmLogout()}
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-red-400 transition hover:bg-red-50 hover:text-red-600"
               title={t('app.logout')}
+              aria-label={t('app.logout')}
             >
               <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5ZM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5Z" />
               </svg>
-              {t('app.logout')}
             </button>
           </div>
         </header>

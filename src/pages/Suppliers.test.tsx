@@ -119,6 +119,60 @@ describe('Suppliers — contrôles de saisie', () => {
     expect((document.getElementById('common.create') as HTMLButtonElement).disabled).toBe(false)
   })
 
+  it('filtre les sociétés et affiche la société sélectionnée en lecture seule', async () => {
+    socsFindAllMock.mockResolvedValue([
+      {
+        id: 10,
+        name: 'Alpha Corp',
+        gerant: 'Jean',
+        siret: '123',
+        codeNaf: '6201Z',
+        website: 'alpha.fr',
+        address: { street: '1 rue', zipCode: '75001', city: 'Paris', country: 'France' },
+      },
+      { id: 20, name: 'Beta Corp', address: null },
+    ])
+
+    render(<Suppliers />)
+    await waitFor(() => expect(document.getElementById('Suppliers.nouveau.fournisseur')).not.toBeNull())
+    fireEvent.click(document.getElementById('Suppliers.nouveau.fournisseur') as HTMLElement)
+    const select = document.getElementById('Suppliers.societe.associee.select') as HTMLSelectElement
+    await waitFor(() => expect(select.options.length).toBeGreaterThan(1))
+
+    fireEvent.change(document.getElementById('Suppliers.societe.recherche.input') as HTMLInputElement, {
+      target: { value: 'Alpha' },
+    })
+    const options = Array.from(select.options).map((option) => option.textContent)
+    expect(options).toContain('Alpha Corp')
+    expect(options).not.toContain('Beta Corp')
+
+    fireEvent.change(select, { target: { value: '10' } })
+    await waitFor(() => expect(document.getElementById('Suppliers.societe.details.nom')).toHaveTextContent('Alpha Corp'))
+    expect(document.getElementById('Suppliers.societe.details.adresse')).toHaveTextContent('Paris')
+    expect((document.getElementById('Suppliers.societe.associee.readonly.input') as HTMLInputElement).value).toBe('Alpha Corp')
+    expect(document.getElementById('Clients.societe.parente.form.select')).toBeNull()
+  })
+
+  it('coche Edit par défaut à la création et masque la recherche quand on décoche', async () => {
+    render(<Suppliers />)
+    await waitFor(() => expect(document.getElementById('Suppliers.nouveau.fournisseur')).not.toBeNull())
+    fireEvent.click(document.getElementById('Suppliers.nouveau.fournisseur') as HTMLElement)
+
+    const readonly = document.getElementById('Suppliers.societe.associee.readonly.input') as HTMLInputElement
+    const edit = document.getElementById('Suppliers.societe.edit.input') as HTMLInputElement
+    expect(readonly.readOnly).toBe(true)
+    expect(edit.checked).toBe(true)
+    expect(document.getElementById('Suppliers.societe.recherche.input')).not.toBeNull()
+    expect(document.getElementById('Suppliers.societe.associee.select')).not.toBeNull()
+
+    fireEvent.click(edit)
+    expect(document.getElementById('Suppliers.societe.recherche.input')).toBeNull()
+    expect(document.getElementById('Suppliers.societe.associee.select')).toBeNull()
+
+    fireEvent.click(edit)
+    expect(document.getElementById('Suppliers.societe.recherche.input')).not.toBeNull()
+  })
+
   it('refuse un email invalide', async () => {
     await openCreateForm()
     fireEvent.change(document.getElementById('Suppliers.e.mail.du.contact.input') as HTMLInputElement, {

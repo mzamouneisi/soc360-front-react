@@ -16,8 +16,10 @@ import { EmptyState, ErrorBlock, LoadingBlock, Modal, PageHeader, Table } from '
 import { dialog } from '../components/dialog'
 import { BILLING_STATUS_LABELS, billingStatusBadgeClass } from '../lib/billingStatus'
 import { ValidationFlag } from '../components/FlagField'
+import { RichTextArea } from '../components/RichTextArea'
 import { PositifInput, StrictPositifInput, isPositiveValue } from '../components/PositifInput'
-import type { BillingDocumentDto, BillingDocumentStatus, BillingDocumentType, BillingLineRequest, BillingSendHistoryDto, ClientDto } from '../api/types'
+import { sanitizeHtml } from '../lib/sanitizeHtml'
+import type { BillingDocumentDto, BillingDiscountType, BillingDocumentStatus, BillingDocumentType, BillingLineRequest, BillingSendHistoryDto, ClientDto } from '../api/types'
 
 interface LineForm {
   description: string
@@ -140,6 +142,7 @@ export function Billing() {
     missionLabel: '',
     notes: '',
     discount: '',
+    discountType: 'PERCENT' as BillingDiscountType,
     vatRate: defaultVatRate,
     status: 'DRAFT' as BillingDocumentStatus,
   })
@@ -163,9 +166,12 @@ export function Billing() {
   const [sendDoc, setSendDoc] = useState<BillingDocumentDto | null>(null)
   const [sendPreview, setSendPreview] = useState<{ recipient: string; subject: string; body: string } | null>(null)
   const [sendPdfUrl, setSendPdfUrl] = useState<string | null>(null)
+  const [sendSubject, setSendSubject] = useState('')
+  const [sendBody, setSendBody] = useState('')
   const [sending, setSending] = useState(false)
   const [editVat, setEditVat] = useState('20')
   const [editDiscount, setEditDiscount] = useState('0')
+  const [editDiscountType, setEditDiscountType] = useState<BillingDiscountType>('PERCENT')
   const [editNotes, setEditNotes] = useState('')
   const [editLines, setEditLines] = useState<LineForm[]>([])
   const [result, setResult] = useState<{ doc: BillingDocumentDto; kind: 'invoice' | 'duplicate' } | null>(null)
@@ -183,7 +189,7 @@ export function Billing() {
   }, [pendingOpen])
 
   function resetForm() {
-    setForm({ type: 'QUOTE', projectId: '', activityId: '', clientId: '', missionLabel: '', notes: '', discount: '', vatRate: defaultVatRate, status: 'DRAFT' })
+    setForm({ type: 'QUOTE', projectId: '', activityId: '', clientId: '', missionLabel: '', notes: '', discount: '', discountType: 'PERCENT', vatRate: defaultVatRate, status: 'DRAFT' })
     setMissionMode('LIST')
     setFormLines([{ description: '', quantity: '1', unitPrice: '0' }])
     setFormError(null)
@@ -240,6 +246,7 @@ export function Billing() {
         status: form.status,
         vatRate: normalizeVatRate(form.vatRate, socVatRate(selectedSoc)),
         discount: Number(form.discount) || 0,
+        discountType: form.discountType,
         notes: form.notes || undefined,
         lines: formLines
           .filter((l) => l.description.trim())
@@ -305,13 +312,26 @@ export function Billing() {
   }
 
   async function openSend(doc: BillingDocumentDto) {
+    let target = doc
     try {
+      // Enregistre implicitement les modifications de la fiche avant de générer le mail/PDF.
+      if (viewing && viewing.id === doc.id && !viewing.frozen) {
+        if (hasInvalidLine(editLines)) {
+          setViewError('La quantité ne peut pas être négative et le prix unitaire doit être supérieur à 0.')
+          return
+        }
+        target = await billingApi.update(viewing.id, buildEditPayload())
+        setData((prev) => (prev ? prev.map((d) => (d.id === target.id ? target : d)) : [target]))
+        setViewing(target)
+      }
       const [preview, url] = await Promise.all([
-        billingApi.sendPreview(doc.id),
-        billingApi.pdfUrl(doc.id),
+        billingApi.sendPreview(target.id),
+        billingApi.pdfUrl(target.id),
       ])
-      setSendDoc(doc)
+      setSendDoc(target)
       setSendPreview(preview)
+      setSendSubject(preview.subject)
+      setSendBody(preview.body)
       setSendPdfUrl(url)
     } catch (err) {
       void dialog.error(err instanceof ApiError ? err.message : tr('common.unexpectedError'))
@@ -322,7 +342,7 @@ export function Billing() {
     if (!sendDoc || !sendPreview) return
     setSending(true)
     try {
-      const updated = await billingApi.send(sendDoc.id)
+      const updated = await billingApi.send(sendDoc.id, { subject: sendSubject, body: sanitizeHtml(sendBody) })
       setData((prev) => (prev ? prev.map((d) => (d.id === updated.id ? updated : d)) : [updated]))
       if (viewing?.id === updated.id) {
         setViewing(updated)
@@ -347,8 +367,27 @@ export function Billing() {
     setEditActivityId(doc.activityId ? String(doc.activityId) : '')
     setEditVat(String(doc.vatRate))
     setEditDiscount(String(doc.discount))
+    setEditDiscountType(doc.discountType)
     setEditNotes(doc.notes ?? '')
     setEditLines(doc.lines.map((l) => ({ description: l.description, quantity: String(l.quantity), unitPrice: String(l.unitPrice) })))
+  }
+
+  function buildEditPayload() {
+    const lines: BillingLineRequest[] = editLines
+      .filter((l) => l.description.trim())
+      .map((l) => ({
+        description: l.description.trim(),
+        quantity: Number(l.quantity),
+        unitPrice: Number(l.unitPrice),
+      }))
+    return {
+      activityId: editActivityId ? Number(editActivityId) : null,
+      vatRate: normalizeVatRate(editVat, socVatRate(selectedSoc)),
+      discount: Number(editDiscount) || 0,
+      discountType: editDiscountType,
+      notes: editNotes || undefined,
+      lines,
+    }
   }
 
   async function handleViewSave() {
@@ -360,20 +399,7 @@ export function Billing() {
     setViewSaving(true)
     setViewError(null)
     try {
-      const lines: BillingLineRequest[] = editLines
-        .filter((l) => l.description.trim())
-        .map((l) => ({
-          description: l.description.trim(),
-          quantity: Number(l.quantity),
-          unitPrice: Number(l.unitPrice),
-        }))
-      const updated = await billingApi.update(viewing.id, {
-        activityId: editActivityId ? Number(editActivityId) : null,
-        vatRate: normalizeVatRate(editVat, socVatRate(selectedSoc)),
-        discount: Number(editDiscount) || 0,
-        notes: editNotes || undefined,
-        lines,
-      })
+      const updated = await billingApi.update(viewing.id, buildEditPayload())
       setData((prev) => (prev ? prev.map((d) => (d.id === updated.id ? updated : d)) : [updated]))
       setViewing(updated)
     } catch (err) {
@@ -396,6 +422,7 @@ export function Billing() {
         type: 'INVOICE',
         vatRate: doc.vatRate,
         discount: doc.discount,
+        discountType: doc.discountType,
         notes: doc.notes || undefined,
         lines: doc.lines.map((l) => ({
           description: l.description,
@@ -677,8 +704,37 @@ export function Billing() {
             <Field label="TVA %">
               <PositifInput id="Billing.form.vat" min="0" max="100" step="0.01" value={form.vatRate} onChange={(vatRate) => setForm({ ...form, vatRate })} />
             </Field>
-            <Field label="Remise (%)">
-              <PositifInput id="Billing.form.discount" min="0" max="100" step="0.01" value={form.discount} onChange={(discount) => setForm({ ...form, discount })} />
+            <Field label={form.discountType === 'PERCENT' ? 'Remise (%)' : 'Remise (montant)'}>
+              <div id="Billing.form.discountType" className="mb-1 flex gap-3 text-xs text-gray-700">
+                <label id="Billing.form.discountType.percent.label" className="flex items-center gap-1">
+                  <input
+                    id="Billing.form.discountType.percent"
+                    type="radio"
+                    name="Billing.form.discountType"
+                    checked={form.discountType === 'PERCENT'}
+                    onChange={() => setForm({ ...form, discountType: 'PERCENT' })}
+                  />
+                  Pourcentage
+                </label>
+                <label id="Billing.form.discountType.amount.label" className="flex items-center gap-1">
+                  <input
+                    id="Billing.form.discountType.amount"
+                    type="radio"
+                    name="Billing.form.discountType"
+                    checked={form.discountType === 'AMOUNT'}
+                    onChange={() => setForm({ ...form, discountType: 'AMOUNT' })}
+                  />
+                  Montant
+                </label>
+              </div>
+              <PositifInput
+                id="Billing.form.discount"
+                min="0"
+                max={form.discountType === 'PERCENT' ? '100' : undefined}
+                step="0.01"
+                value={form.discount}
+                onChange={(discount) => setForm({ ...form, discount })}
+              />
             </Field>
           </div>
           <div className="space-y-2">
@@ -805,7 +861,9 @@ export function Billing() {
             {(() => {
               const sub = formLines.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0), 0)
               const discount = Number(form.discount) || 0
-              const ht = Math.max(0, sub * (1 - discount / 100))
+              const ht = form.discountType === 'AMOUNT'
+                ? Math.max(0, sub - discount)
+                : Math.max(0, sub * (1 - discount / 100))
               const ttc = ht * (1 + (Number(form.vatRate) || 0) / 100)
               return (
                 <table id="Billing.form.totals" className="mt-4 ml-auto text-sm">
@@ -846,8 +904,40 @@ export function Billing() {
               <Field label="TVA %">
                 <PositifInput id="Billing.view.vat" min="0" max="100" step="0.01" value={editVat} disabled={locked} onChange={setEditVat} />
               </Field>
-              <Field label="Remise (%)">
-                <PositifInput id="Billing.view.discount" min="0" max="100" step="0.01" value={editDiscount} disabled={locked} onChange={setEditDiscount} />
+              <Field label={editDiscountType === 'PERCENT' ? 'Remise (%)' : 'Remise (montant)'}>
+                <div id="Billing.view.discountType" className="mb-1 flex gap-3 text-xs text-gray-700">
+                  <label id="Billing.view.discountType.percent.label" className="flex items-center gap-1">
+                    <input
+                      id="Billing.view.discountType.percent"
+                      type="radio"
+                      name="Billing.view.discountType"
+                      checked={editDiscountType === 'PERCENT'}
+                      disabled={locked}
+                      onChange={() => setEditDiscountType('PERCENT')}
+                    />
+                    Pourcentage
+                  </label>
+                  <label id="Billing.view.discountType.amount.label" className="flex items-center gap-1">
+                    <input
+                      id="Billing.view.discountType.amount"
+                      type="radio"
+                      name="Billing.view.discountType"
+                      checked={editDiscountType === 'AMOUNT'}
+                      disabled={locked}
+                      onChange={() => setEditDiscountType('AMOUNT')}
+                    />
+                    Montant
+                  </label>
+                </div>
+                <PositifInput
+                  id="Billing.view.discount"
+                  min="0"
+                  max={editDiscountType === 'PERCENT' ? '100' : undefined}
+                  step="0.01"
+                  value={editDiscount}
+                  disabled={locked}
+                  onChange={setEditDiscount}
+                />
               </Field>
             </div>
             {viewing.status === 'REJECTED' && viewing.rejectionComment && (
@@ -947,7 +1037,9 @@ export function Billing() {
                   {(() => {
                     const sub = editLines.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0), 0)
                     const discount = Number(editDiscount) || 0
-                    const ht = Math.max(0, sub * (1 - discount / 100))
+                    const ht = editDiscountType === 'AMOUNT'
+                      ? Math.max(0, sub - discount)
+                      : Math.max(0, sub * (1 - discount / 100))
                     const ttc = ht * (1 + (Number(editVat) || 0) / 100)
                     return (
                       <table id="Billing.view.totals" className="mt-4 ml-auto text-sm">
@@ -1065,15 +1157,10 @@ export function Billing() {
               <Input id="Billing.send.recipient" value={sendPreview.recipient} readOnly />
             </Field>
             <Field label="Objet" id="Billing.send.subject.label">
-              <Input id="Billing.send.subject" value={sendPreview.subject} readOnly />
+              <Input id="Billing.send.subject" value={sendSubject} onChange={(e) => setSendSubject(e.target.value)} />
             </Field>
             <Field label="Corps du mail" id="Billing.send.body.label">
-              <Textarea
-                id="Billing.send.body"
-                rows={4}
-                value={sendPreview.body.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')}
-                readOnly
-              />
+              <RichTextArea id="Billing.send.body" value={sendBody} onChange={setSendBody} />
             </Field>
             <div>
               <p id="Billing.send.preview.label" className="mb-1 text-sm font-medium text-gray-700">Aperçu du PDF</p>

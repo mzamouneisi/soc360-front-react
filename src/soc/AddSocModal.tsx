@@ -20,9 +20,12 @@ interface AddSocModalProps {
   onCreated?: (soc: SocLiteDto) => void
   submit?: (payload: AddSocPayload) => Promise<SocLiteDto>
   defaultMine?: boolean
+  /** 'select' : choisir une société existante ou en créer une sans changer la société courante. */
+  mode?: 'create' | 'select'
 }
 
-export function AddSocModal({ open, onClose, onCreated, submit, defaultMine = true }: AddSocModalProps) {
+export function AddSocModal({ open, onClose, onCreated, submit, defaultMine = true, mode = 'create' }: AddSocModalProps) {
+  const selectMode = mode === 'select'
   const { addSoc, refreshSocs } = useSoc()
   const { user } = useAuth()
   const canManageLogo = user?.role === 'RESPONSIBLE_SOC'
@@ -154,7 +157,24 @@ export function AddSocModal({ open, onClose, onCreated, submit, defaultMine = tr
         country: country.trim() || undefined,
         mine,
       }
-      const created = submit ? await submit(payload) : await addSoc(payload)
+      if (selectMode) {
+        const all = await socsApi.findAll()
+        const existing = all.find((soc) =>
+          soc.name.trim().toLowerCase() === name.trim().toLowerCase())
+        if (existing) {
+          close()
+          onCreated?.(existing)
+          return
+        }
+      }
+      const created = submit
+        ? await submit(payload)
+        : selectMode
+          ? await authApi.addSoc(payload).then(async (value) => {
+              await refreshSocs()
+              return value
+            })
+          : await addSoc(payload)
       if (logoFile && canManageLogo) {
         try {
           await socsApi.uploadLogo(created.id, logoFile)
@@ -237,8 +257,12 @@ setWebsite(ensureHttps(company.website))
   return (
     <Modal
       open={open}
-      title={tr('AddSocModal.inscrire.une.nouvelle.societe')}
-      titleId="AddSocModal.inscrire.une.nouvelle.societe"
+      title={selectMode
+        ? tr('AddSocModal.rechercher.une.societe')
+        : tr('AddSocModal.inscrire.une.nouvelle.societe')}
+      titleId={selectMode
+        ? 'AddSocModal.rechercher.une.societe'
+        : 'AddSocModal.inscrire.une.nouvelle.societe'}
       onClose={close}
       size="lg"
       footer={
@@ -247,7 +271,11 @@ setWebsite(ensureHttps(company.website))
             Annuler
           </Button>
           <Button id="AddSocModal.inscrire" type="submit" form="add-soc-form" disabled={saving} className="!w-auto">
-            {saving ? 'Enregistrement…' : "Inscrire la société"}
+            {saving
+              ? 'Enregistrement…'
+              : selectMode
+                ? tr('AddSocModal.selectionner.la.societe')
+                : "Inscrire la société"}
           </Button>
         </>
       }

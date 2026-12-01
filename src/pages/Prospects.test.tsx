@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Prospects } from './Prospects'
 import type { ProspectDto } from '../api/types'
 
-const { findAllMock, createMock, convertMock, userMock, selectedSocMock } = vi.hoisted(() => {
+const { findAllMock, createMock, convertMock, socsGetByIdMock, socsFindAllMock, userMock, selectedSocMock } = vi.hoisted(() => {
   const initialUser: { id: number; role: string; socId: number | null; pageSize: number } = {
     id: 1,
     role: 'MANAGER',
@@ -14,6 +14,8 @@ const { findAllMock, createMock, convertMock, userMock, selectedSocMock } = vi.h
     findAllMock: vi.fn(),
     createMock: vi.fn().mockResolvedValue({}),
     convertMock: vi.fn(),
+    socsGetByIdMock: vi.fn(),
+    socsFindAllMock: vi.fn().mockResolvedValue([]),
     userMock: { value: initialUser },
     selectedSocMock: { value: { id: 5, name: 'SOC', country: 'FRANCE' } },
   }
@@ -25,6 +27,13 @@ vi.mock('../auth/AuthContext', () => ({
 
 vi.mock('../soc/SocContext', () => ({
   useSoc: () => ({ selectedSocId: 5, selectedSoc: selectedSocMock.value }),
+}))
+
+vi.mock('../api/socs', () => ({
+  socsApi: {
+    getById: socsGetByIdMock,
+    findAll: socsFindAllMock,
+  },
 }))
 
 vi.mock('../components/dialog', () => ({
@@ -59,6 +68,8 @@ const prospect: ProspectDto = {
   postalCode: '75001',
   city: 'Paris',
   country: 'France',
+  notesText: null,
+  companyId: null,
   soc: { id: 5, name: 'SOC' },
   socParent: { id: 5, name: 'SOC' },
   status: 'ACTIVE',
@@ -208,6 +219,88 @@ describe('Prospects', () => {
     expect((document.getElementById('Prospects.create') as HTMLButtonElement).disabled).toBe(false)
   })
 
+  it('par défaut Personne, sans contact, avec notes ; Société ouvre la création de société', async () => {
+    findAllMock.mockResolvedValue([])
+
+    render(<Prospects />)
+    fireEvent.click(document.getElementById('Prospects.new') as HTMLElement)
+
+    expect((document.getElementById('Prospects.kind.input') as HTMLSelectElement).value).toBe('PERSON')
+    expect(document.getElementById('Prospects.contactName.input')).toBeNull()
+    expect(document.getElementById('Prospects.form.notes.input')).not.toBeNull()
+    expect(document.getElementById('Prospects.address.card')).not.toBeNull()
+
+    fireEvent.change(document.getElementById('Prospects.kind.input') as HTMLSelectElement, {
+      target: { value: 'COMPANY' },
+    })
+    expect(document.getElementById('Prospects.address.card')).toBeNull()
+    expect(document.getElementById('Prospects.company.search')).toBeNull()
+    await waitFor(() => expect(document.getElementById('add-soc-form')).not.toBeNull())
+  })
+
+  it('affiche les infos de la société en lecture seule à l’édition d’un prospect société', async () => {
+    findAllMock.mockResolvedValue([{ ...prospect, kind: 'COMPANY', companyId: 10, name: 'Alpha Corp' }])
+    socsGetByIdMock.mockResolvedValue({
+      soc: {
+        id: 10,
+        name: 'Alpha Corp',
+        gerant: 'Jean',
+        siret: '123',
+        codeNaf: '6201Z',
+        website: 'alpha.fr',
+        address: { street: '1 rue', zipCode: '75001', city: 'Paris', country: 'France' },
+      },
+      subscriptions: [],
+      payments: [],
+    })
+
+    render(<Prospects />)
+    await screen.findByText('Alpha Corp')
+    fireEvent.click(document.getElementById('Prospects.row.1.edit') as HTMLElement)
+
+    await waitFor(() => expect(document.getElementById('Prospects.company.details.nom')).toHaveTextContent('Alpha Corp'))
+    expect(document.getElementById('Prospects.company.details.adresse')).toHaveTextContent('Paris')
+    expect(document.getElementById('Prospects.address.card')).toBeNull()
+  })
+
+  it('réutilise une société existante sélectionnée pour le prospect', async () => {
+    findAllMock.mockResolvedValue([])
+    socsFindAllMock.mockResolvedValue([{ id: 10, name: 'Alpha Corp' }])
+    socsGetByIdMock.mockResolvedValue({
+      soc: {
+        id: 10,
+        name: 'Alpha Corp',
+        gerant: 'Jean',
+        siret: '123',
+        codeNaf: '6201Z',
+        website: 'alpha.fr',
+        address: { street: '1 rue', zipCode: '75001', city: 'Paris', country: 'France' },
+      },
+      subscriptions: [],
+      payments: [],
+    })
+
+    render(<Prospects />)
+    fireEvent.click(document.getElementById('Prospects.new') as HTMLElement)
+    fireEvent.change(document.getElementById('Prospects.kind.input') as HTMLSelectElement, {
+      target: { value: 'COMPANY' },
+    })
+
+    await waitFor(() => expect(document.getElementById('add-soc-form')).not.toBeNull())
+    expect(document.getElementById('AddSocModal.rechercher.une.societe')).not.toBeNull()
+    expect(document.getElementById('AddSocModal.inscrire')?.textContent).toContain(
+      'AddSocModal.selectionner.la.societe',
+    )
+
+    fireEvent.change(document.getElementById('AddSocModal.nom.de.la.societe.input') as HTMLInputElement, {
+      target: { value: 'Alpha Corp' },
+    })
+    fireEvent.click(document.getElementById('AddSocModal.inscrire') as HTMLElement)
+
+    await waitFor(() => expect(socsGetByIdMock).toHaveBeenCalledWith(10))
+    await waitFor(() => expect(document.getElementById('Prospects.company.details.nom')).toHaveTextContent('Alpha Corp'))
+  })
+
   it('affiche des flags pour pays, code postal, ville et rue', async () => {
     await openCreateForm()
     vi.stubGlobal('fetch', vi.fn(async () => ({
@@ -239,7 +332,7 @@ describe('Prospects', () => {
   })
 
   it('ouvre un prospect existant avec les flags ville/rue vérifiés', async () => {
-    findAllMock.mockResolvedValue([prospect])
+    findAllMock.mockResolvedValue([{ ...prospect, kind: 'PERSON' }])
     vi.stubGlobal('fetch', vi.fn(async () => ({
       ok: true,
       json: async () => ({

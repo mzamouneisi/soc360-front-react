@@ -24,7 +24,8 @@ export const billingApi = {
   pdfUrl: (id: number) => api.blobUrl(`/billing/${id}/pdf`),
   sendPreview: (id: number) =>
     api.get<{ recipient: string; subject: string; body: string }>(`/billing/${id}/send-preview`),
-  send: (id: number) => api.post<BillingDocumentDto>(`/billing/${id}/send`, {}),
+  send: (id: number, payload?: { subject?: string; body?: string }) =>
+    api.post<BillingDocumentDto>(`/billing/${id}/send`, payload ?? {}),
   sendHistory: (id: number) => api.get<BillingSendHistoryDto[]>(`/billing/${id}/sends`),
   duplicate: (id: number) => api.post<BillingDocumentDto>(`/billing/${id}/duplicate`, {}),
   generateMonths: (socId?: number | null) => {
@@ -51,4 +52,6 @@ export const publicBillingApi = {
     api.post<PublicBillingDto>(`/public/billing/${token}/reject`, { code, comment }),
   pay: (token: string, code?: string) =>
     api.post<PublicBillingDto>(`/public/billing/${token}/pay`, code == null ? {} : { code }),
+  pdfUrl: (token: string, code: string) =>
+    api.blobUrl(`/public/billing/${token}/pdf?code=${encodeURIComponent(code)}`),
 }

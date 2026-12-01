@@ -4,7 +4,7 @@ import { Billing } from './Billing'
 import { formatMoney } from '../lib/format'
 import type { ActivityDto, BillingDocumentDto } from '../api/types'
 
-const { createMock, listMock, activitiesMock, duplicateMock, clientsMock, sendPreviewMock, sendMock, getByIdMock } = vi.hoisted(() => ({
+const { createMock, listMock, activitiesMock, duplicateMock, clientsMock, sendPreviewMock, sendMock, getByIdMock, updateMock } = vi.hoisted(() => ({
   createMock: vi.fn(),
   listMock: vi.fn().mockResolvedValue([]),
   activitiesMock: vi.fn().mockResolvedValue([]),
@@ -13,6 +13,7 @@ const { createMock, listMock, activitiesMock, duplicateMock, clientsMock, sendPr
   sendPreviewMock: vi.fn(),
   sendMock: vi.fn(),
   getByIdMock: vi.fn(),
+  updateMock: vi.fn(),
 }))
 
 vi.mock('../auth/AuthContext', () => ({
@@ -65,6 +66,7 @@ vi.mock('../api/billing', () => ({
     generateMonths: vi.fn().mockResolvedValue([]),
     sendHistory: vi.fn().mockResolvedValue([]),
     create: createMock,
+    update: updateMock,
     duplicate: duplicateMock,
     getById: getByIdMock,
     pdfUrl: vi.fn().mockResolvedValue('blob:preview'),
@@ -125,6 +127,7 @@ const quote: BillingDocumentDto = {
   status: 'DRAFT',
   vatRate: 20,
   discount: 0,
+  discountType: 'PERCENT',
   totalHt: 100,
   totalTtc: 120,
   notes: null,
@@ -444,6 +447,7 @@ describe('Billing — TVA par défaut', () => {
       subject: 'Devis',
       body: 'Bonjour',
     })
+    updateMock.mockResolvedValue(quote)
     sendMock.mockResolvedValue({
       ...quote,
       status: 'SENT',
@@ -459,9 +463,21 @@ describe('Billing — TVA par défaut', () => {
     fireEvent.click(document.getElementById('Billing.view.send') as HTMLElement)
 
     await waitFor(() => expect(document.getElementById('Billing.send.confirm')).not.toBeNull())
+    fireEvent.change(document.getElementById('Billing.send.subject') as HTMLInputElement, {
+      target: { value: 'Objet personnalisé' },
+    })
+    const bodyEditor = document.getElementById('Billing.send.body.input') as HTMLDivElement
+    bodyEditor.innerHTML = '<p>Message personnalisé</p>'
+    fireEvent.input(bodyEditor)
     fireEvent.click(document.getElementById('Billing.send.confirm') as HTMLElement)
 
-    await waitFor(() => expect(sendMock).toHaveBeenCalledWith(1))
+    await waitFor(() => expect(updateMock).toHaveBeenCalledWith(1, expect.objectContaining({
+      discountType: 'PERCENT',
+    })))
+    await waitFor(() => expect(sendMock).toHaveBeenCalledWith(1, {
+      subject: 'Objet personnalisé',
+      body: '<p>Message personnalisé</p>',
+    }))
     await waitFor(() => expect(document.getElementById('Billing.view.status')?.textContent).toBe('Envoyé'))
     expect((document.getElementById('Billing.view.send') as HTMLButtonElement).disabled).toBe(true)
   })
@@ -529,6 +545,34 @@ describe('Billing — TVA par défaut', () => {
       missionLabel: 'Audit technique',
       clientId: 7,
     }))
+  })
+
+  it('applique une remise en montant', async () => {
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('Billing.new')).not.toBeNull())
+    fireEvent.click(document.getElementById('Billing.new') as HTMLElement)
+    fireEvent.change(document.getElementById('Billing.form.line.0.desc') as HTMLTextAreaElement, {
+      target: { value: 'Prestation' },
+    })
+    fireEvent.change(document.getElementById('Billing.form.line.0.qty') as HTMLInputElement, {
+      target: { value: '1' },
+    })
+    fireEvent.change(document.getElementById('Billing.form.line.0.price') as HTMLInputElement, {
+      target: { value: '100' },
+    })
+    fireEvent.click(document.getElementById('Billing.form.discountType.amount') as HTMLElement)
+    fireEvent.change(document.getElementById('Billing.form.discount') as HTMLInputElement, {
+      target: { value: '10' },
+    })
+
+    expect(document.getElementById('Billing.form.totalHt')).toHaveTextContent('90,00')
+
+    fireEvent.submit(document.getElementById('Billing.form') as HTMLFormElement)
+    await waitFor(() => expect(createMock).toHaveBeenCalledWith(expect.objectContaining({
+      discount: 10,
+      discountType: 'AMOUNT',
+    })))
   })
 
   it('affiche le statut coloré dans la liste', async () => {

@@ -4,11 +4,12 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { PublicInvoice } from './PublicInvoice'
 import type { PublicBillingDto } from '../api/types'
 
-const { accessMock, validateMock, rejectMock, payMock } = vi.hoisted(() => ({
+const { accessMock, validateMock, rejectMock, payMock, pdfMock } = vi.hoisted(() => ({
   accessMock: vi.fn(),
   validateMock: vi.fn(),
   rejectMock: vi.fn(),
   payMock: vi.fn(),
+  pdfMock: vi.fn(),
 }))
 
 vi.mock('../api/billing', () => ({
@@ -17,6 +18,7 @@ vi.mock('../api/billing', () => ({
     validate: validateMock,
     reject: rejectMock,
     pay: payMock,
+    pdfUrl: pdfMock,
   },
 }))
 
@@ -37,6 +39,7 @@ const invoice: PublicBillingDto = {
   clientName: 'Client Test',
   vatRate: 20,
   discount: 0,
+  discountType: 'PERCENT',
   totalHt: 100,
   totalTtc: 120,
   rejectionComment: null,

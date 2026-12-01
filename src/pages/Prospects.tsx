@@ -2,6 +2,7 @@ import { tr } from '../i18n/translate'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { prospectsApi } from '../api/prospects'
+import { socsApi } from '../api/socs'
 import { ApiError } from '../api/client'
 import { useAsync } from '../lib/useAsync'
 import { findCountrySuggestions, isKnownCountry } from '../lib/countries'
@@ -19,7 +20,8 @@ import { Field, IconButton, Input, RefreshButton, Select, Textarea, Card } from 
 import { Badge, EmptyState, ErrorBlock, LoadingBlock, Modal, PageHeader, Pagination, Table } from '../components/data'
 import { dialog } from '../components/dialog'
 import { useSoc } from '../soc/SocContext'
-import type { ProspectDto, ProspectKind, ProspectNoteDto, ProspectTarget } from '../api/types'
+import { AddSocModal } from '../soc/AddSocModal'
+import type { ProspectDto, ProspectKind, ProspectNoteDto, ProspectTarget, SocDto } from '../api/types'
 
 interface FormState {
   name: string
@@ -32,11 +34,12 @@ interface FormState {
   postalCode: string
   city: string
   country: string
+  notesText: string
 }
 
 const emptyForm: FormState = {
   name: '',
-  kind: 'COMPANY',
+  kind: 'PERSON',
   contactName: '',
   contactEmail: '',
   contactPhone: '',
@@ -45,6 +48,7 @@ const emptyForm: FormState = {
   postalCode: '',
   city: '',
   country: 'FRANCE',
+  notesText: '',
 }
 
 function today(): string {
@@ -94,6 +98,8 @@ export function Prospects() {
   const [formError, setFormError] = useState<string | null>(null)
   const [streetSuggestions, setStreetSuggestions] = useState<string[]>([])
   const streetTimer = useRef<number | null>(null)
+  const [company, setCompany] = useState<SocDto | null>(null)
+  const [addSocOpen, setAddSocOpen] = useState(false)
   const [cityValid, setCityValid] = useState(false)
   const [streetValid, setStreetValid] = useState(false)
   const addressVerification = useRef(0)
@@ -202,6 +208,8 @@ export function Prospects() {
     setForm({ ...emptyForm, country: defaultCountry })
     setEditing(null)
     setFormError(null)
+    setCompany(null)
+    setAddSocOpen(false)
     setModalOpen(true)
   }
 
@@ -221,10 +229,18 @@ export function Prospects() {
       postalCode,
       city,
       country,
+      notesText: prospect.notesText ?? '',
     })
     setEditing(prospect)
+    setCompany(null)
+    setAddSocOpen(false)
     setFormError(null)
     setModalOpen(true)
+    if (prospect.kind === 'COMPANY' && prospect.companyId != null) {
+      void socsApi.getById(prospect.companyId)
+        .then((details) => setCompany(details.soc))
+        .catch(() => setCompany(null))
+    }
     // Vérifie les flags ville/rue dès l'ouverture (adresse déjà enregistrée).
     void verifyCity(city, postalCode, country)
     void verifyStreet(street, postalCode, country)
@@ -300,6 +316,30 @@ export function Prospects() {
     }, 300)
   }
 
+  async function handleCompanyCreated(soc: { id: number; name: string }) {
+    setAddSocOpen(false)
+    try {
+      const details = await socsApi.getById(soc.id)
+      const created = details.soc
+      setCompany(created)
+      setForm((previous) => ({
+        ...previous,
+        name: created.name,
+        street: created.address?.street ?? previous.street,
+        postalCode: created.address?.zipCode ?? previous.postalCode,
+        city: created.address?.city ?? previous.city,
+        country: created.address?.country?.toUpperCase() ?? previous.country,
+        address: [
+          created.address?.street,
+          [created.address?.zipCode, created.address?.city].filter(Boolean).join(' '),
+          created.address?.country,
+        ].filter(Boolean).join(', '),
+      }))
+    } catch (err) {
+      void dialog.error(err instanceof ApiError ? err.message : tr('common.unexpectedError'))
+    }
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     if (!form.name.trim()) {
@@ -335,6 +375,8 @@ export function Prospects() {
         postalCode: form.postalCode.trim() || null,
         city: form.city.trim() || null,
         country: form.country.trim() || null,
+        notesText: form.notesText.trim() || null,
+        companyId: form.kind === 'COMPANY' ? company?.id ?? null : null,
         socId: socId ?? null,
         socParentId: socId ?? null,
         status: editing?.status ?? 'ACTIVE',
@@ -670,18 +712,15 @@ export function Prospects() {
               <Select
                 id="Prospects.kind.input"
                 value={form.kind}
-                onChange={(event) => setForm({ ...form, kind: event.target.value as ProspectKind })}
+                onChange={(event) => {
+                  const kind = event.target.value as ProspectKind
+                  setForm({ ...form, kind })
+                  setAddSocOpen(kind === 'COMPANY')
+                }}
               >
-                <option value="COMPANY">{tr('Prospects.kind.company')}</option>
                 <option value="PERSON">{tr('Prospects.kind.person')}</option>
+                <option value="COMPANY">{tr('Prospects.kind.company')}</option>
               </Select>
-            </Field>
-            <Field label={tr('Prospects.contactName')} id="Prospects.contactName">
-              <Input
-                id="Prospects.contactName.input"
-                value={form.contactName}
-                onChange={(event) => setForm({ ...form, contactName: event.target.value })}
-              />
             </Field>
             <FlagField id="Prospects.phone" label={tr('Prospects.phone')} valid={phoneValid}>
               <Input
@@ -691,6 +730,26 @@ export function Prospects() {
               />
             </FlagField>
           </div>
+          {form.kind === 'COMPANY' && company && (
+            <div className="space-y-2">
+              <Card id="Prospects.company.details" className="p-3 text-sm text-gray-700">
+                  <p id="Prospects.company.details.nom" className="font-semibold text-gray-900">{company.name}</p>
+                  {company.gerant && <p id="Prospects.company.details.gerant">Gérant : {company.gerant}</p>}
+                  {company.siret && <p id="Prospects.company.details.siret">SIRET : {company.siret}</p>}
+                  {company.codeNaf && <p id="Prospects.company.details.naf">Code NAF : {company.codeNaf}</p>}
+                  {company.website && <p id="Prospects.company.details.website">Site : {company.website}</p>}
+                  {company.address && (
+                    <p id="Prospects.company.details.adresse">
+                      {[
+                        company.address.street,
+                        [company.address.zipCode, company.address.city].filter(Boolean).join(' '),
+                        company.address.country,
+                      ].filter(Boolean).join(', ')}
+                    </p>
+                  )}
+              </Card>
+            </div>
+          )}
           <FlagField id="Prospects.email" label={tr('Prospects.email')} valid={emailValid}>
             <Input
               id="Prospects.email.input"
@@ -699,6 +758,7 @@ export function Prospects() {
               onChange={(event) => setForm({ ...form, contactEmail: event.target.value })}
             />
           </FlagField>
+          {form.kind !== 'COMPANY' && (
           <Card id="Prospects.address.card" className="p-4">
             <div className="flex items-center gap-2">
               <h3 id="Prospects.address" className="text-sm font-semibold text-gray-900">
@@ -787,8 +847,24 @@ export function Prospects() {
               </FlagField>
             </div>
           </Card>
+          )}
+          <Field label={tr('Prospects.notes')} id="Prospects.form.notes">
+            <Textarea
+              id="Prospects.form.notes.input"
+              rows={3}
+              value={form.notesText}
+              onChange={(event) => setForm({ ...form, notesText: event.target.value })}
+            />
+          </Field>
         </form>
       </Modal>
+
+      <AddSocModal
+        open={addSocOpen}
+        onClose={() => setAddSocOpen(false)}
+        onCreated={(soc) => void handleCompanyCreated(soc)}
+        mode="select"
+      />
 
       <Modal
         open={noteOpen}

@@ -8,7 +8,7 @@ import type { CompanyLookup } from '../api/auth'
 import { useAsync } from '../lib/useAsync'
 import { useDynamicTranslate } from '../lib/useDynamicTranslate'
 import { isValidEmail, isValidPhone } from '../lib/validation'
-import { Field, IconButton, Input, RefreshButton, Select, Textarea } from '../components/ui'
+import { Card, Field, IconButton, Input, RefreshButton, Select, Textarea } from '../components/ui'
 import { Badge, EmptyState, ErrorBlock, LoadingBlock, Modal, PageHeader, Table } from '../components/data'
 import { dialog } from '../components/dialog'
 import { FlagField } from '../components/FlagField'
@@ -55,7 +55,7 @@ function domainOf(website: string): string {
 export function Suppliers() {
   const { user } = useAuth()
   const dt = useDynamicTranslate()
-  const { selectedSocId, socs } = useSoc()
+  const { selectedSocId } = useSoc()
   const isAdmin = user?.role === 'ADMIN'
   const canEdit = user?.role === 'ADMIN' || user?.role === 'RESPONSIBLE_SOC'
 
@@ -64,18 +64,22 @@ export function Suppliers() {
     [selectedSocId, user?.socId],
   )
   const { data: allSocs } = useAsync(() => socsApi.findAll(), [])
-  const parentSocs = isAdmin ? (allSocs ?? []) : (socs ?? [])
 
   const [editing, setEditing] = useState<SupplierDto | null>(null)
   const [form, setForm] = useState<FormState>(emptyForm)
   const [modalOpen, setModalOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [companySearch, setCompanySearch] = useState('')
+  const [companyEdit, setCompanyEdit] = useState(false)
   const emailValue = form.contactEmail.trim()
   const phoneValue = form.contactPhone.trim()
   const emailValid = emailValue ? isValidEmail(emailValue) : null
   const phoneValid = phoneValue ? isValidPhone(phoneValue) : null
   const formIsValid = form.name.trim() !== '' && form.socId !== ''
+  const selectedCompany = (allSocs ?? []).find((soc) => String(soc.id) === form.socId) ?? null
+  const filteredCompanies = (allSocs ?? []).filter((soc) =>
+    soc.name.toLowerCase().includes(companySearch.trim().toLowerCase()))
 
   function applyCompany(company: CompanyLookup | null) {
     if (!company) return
@@ -99,6 +103,8 @@ export function Suppliers() {
     setForm({ ...emptyForm, socParentId: isAdmin ? '' : String(selectedSocId ?? user?.socId ?? '') })
     setEditing(null)
     setFormError(null)
+    setCompanySearch('')
+    setCompanyEdit(true)
     setModalOpen(true)
   }
 
@@ -115,6 +121,8 @@ export function Suppliers() {
     })
     setEditing(supplier)
     setFormError(null)
+    setCompanySearch('')
+    setCompanyEdit(false)
     setModalOpen(true)
   }
 
@@ -300,20 +308,56 @@ export function Suppliers() {
               {formError}
             </div>
           )}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label={tr('Suppliers.societe.associee')} id="Suppliers.societe.associee" required>
-              <Select id="Suppliers.societe.associee.select" value={form.socId} onChange={(e) => void selectCompany(e.target.value)}>
-                <option id="Suppliers.selectionner" value="">{tr('Suppliers.selectionner')}</option>
-                {(allSocs ?? []).map((soc) => <option key={soc.id} id={`Suppliers.societe.associee.option.${soc.id}`} value={soc.id}>{soc.name}</option>)}
-              </Select>
-            </Field>
-            <Field label={isAdmin ? tr('Clients.societe.parente') : tr('Clients.societe.parente.travail')} id="Clients.societe.parente.form">
-              <Select id="Clients.societe.parente.form.select" value={form.socParentId} onChange={(e) => setForm({ ...form, socParentId: e.target.value })}>
-                <option id="Suppliers.aucune" value="">{tr('Suppliers.aucune')}</option>
-                {parentSocs.map((soc) => <option key={soc.id} id={`Clients.societe.parente.form.option.${soc.id}`} value={soc.id}>{soc.name}</option>)}
-              </Select>
-            </Field>
-          </div>
+          <Field label={tr('Suppliers.societe.associee')} id="Suppliers.societe.associee" required>
+            <div className="flex items-center gap-2">
+              <Input
+                id="Suppliers.societe.associee.readonly.input"
+                value={selectedCompany?.name ?? ''}
+                readOnly
+              />
+              <label id="Suppliers.societe.edit.label" className="flex items-center gap-1 whitespace-nowrap text-sm text-gray-700">
+                <input
+                  id="Suppliers.societe.edit.input"
+                  type="checkbox"
+                  checked={companyEdit}
+                  onChange={(e) => setCompanyEdit(e.target.checked)}
+                />
+                Edit
+              </label>
+            </div>
+            {companyEdit && (
+              <div className="mt-2 space-y-2">
+                <Input
+                  id="Suppliers.societe.recherche.input"
+                  placeholder={`${tr('common.searchPlaceholder')} (${tr('Suppliers.societe.associee')})`}
+                  value={companySearch}
+                  onChange={(e) => setCompanySearch(e.target.value)}
+                />
+                <Select id="Suppliers.societe.associee.select" value={form.socId} onChange={(e) => void selectCompany(e.target.value)}>
+                  <option id="Suppliers.selectionner" value="">{tr('Suppliers.selectionner')}</option>
+                  {filteredCompanies.map((soc) => <option key={soc.id} id={`Suppliers.societe.associee.option.${soc.id}`} value={soc.id}>{soc.name}</option>)}
+                </Select>
+              </div>
+            )}
+          </Field>
+          {selectedCompany && (
+            <Card id="Suppliers.societe.details" className="p-3 text-sm text-gray-700">
+              <p id="Suppliers.societe.details.nom" className="font-semibold text-gray-900">{selectedCompany.name}</p>
+              {selectedCompany.gerant && <p id="Suppliers.societe.details.gerant">Gérant : {selectedCompany.gerant}</p>}
+              {selectedCompany.siret && <p id="Suppliers.societe.details.siret">SIRET : {selectedCompany.siret}</p>}
+              {selectedCompany.codeNaf && <p id="Suppliers.societe.details.naf">Code NAF : {selectedCompany.codeNaf}</p>}
+              {selectedCompany.website && <p id="Suppliers.societe.details.website">Site : {selectedCompany.website}</p>}
+              {selectedCompany.address && (
+                <p id="Suppliers.societe.details.adresse">
+                  {[
+                    selectedCompany.address.street,
+                    [selectedCompany.address.zipCode, selectedCompany.address.city].filter(Boolean).join(' '),
+                    selectedCompany.address.country,
+                  ].filter(Boolean).join(', ')}
+                </p>
+              )}
+            </Card>
+          )}
           <Field label={tr('Suppliers.nom.du.fournisseur')} id="Suppliers.nom.du.fournisseur" required>
             <Input id="Suppliers.nom.du.fournisseur.input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
           </Field>

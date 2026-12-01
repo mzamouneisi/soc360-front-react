@@ -910,6 +910,7 @@ export interface DashboardOverview {
 
 export type BillingDocumentType = 'QUOTE' | 'INVOICE'
 export type BillingDocumentStatus = 'DRAFT' | 'SENT' | 'VALIDATED' | 'ACCEPTED' | 'REJECTED' | 'PAID' | 'CANCELLED'
+export type BillingDiscountType = 'PERCENT' | 'AMOUNT'
 
 export interface BillingLineDto {
   id: number | null
@@ -960,6 +961,7 @@ export interface BillingDocumentDto {
   status: BillingDocumentStatus
   vatRate: number
   discount: number
+  discountType: BillingDiscountType
   totalHt: number
   totalTtc: number
   notes: string | null
@@ -987,6 +989,7 @@ export interface PublicBillingDto {
   clientName: string | null
   vatRate: number
   discount: number
+  discountType: BillingDiscountType
   totalHt: number
   totalTtc: number
   rejectionComment: string | null
@@ -1011,6 +1014,7 @@ export interface CreateBillingDocumentRequest {
   status?: BillingDocumentStatus
   vatRate?: number
   discount?: number
+  discountType?: BillingDiscountType
   notes?: string
   lines?: BillingLineRequest[]
   clientId?: number | null
@@ -1024,6 +1028,7 @@ export interface UpdateBillingDocumentRequest {
   status?: BillingDocumentStatus
   vatRate?: number
   discount?: number
+  discountType?: BillingDiscountType
   notes?: string
   lines?: BillingLineRequest[]
   clientId?: number | null
@@ -1322,6 +1327,8 @@ export interface ProspectDto {
   contactEmail: string | null
   contactPhone: string | null
   address: string | null
+  notesText: string | null
+  companyId: number | null
   street: string | null
   postalCode: string | null
   city: string | null
@@ -1341,6 +1348,8 @@ export interface ProspectRequest {
   name: string
   kind: ProspectKind
   contactName?: string | null
+  notesText?: string | null
+  companyId?: number | null
   contactEmail?: string | null
   contactPhone?: string | null
   address?: string | null

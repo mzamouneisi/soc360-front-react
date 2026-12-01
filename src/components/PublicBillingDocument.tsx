@@ -48,6 +48,15 @@ export function PublicBillingDocument({
     }
   }
 
+  async function openPdf() {
+    try {
+      const url = await publicBillingApi.pdfUrl(token, code.trim())
+      window.open(url, '_blank', 'noopener')
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'PDF indisponible.')
+    }
+  }
+
   async function act(kindOfAction: 'validate' | 'pay') {
     setActing(true)
     setError(null)
@@ -182,7 +191,9 @@ export function PublicBillingDocument({
 
         <div className="mt-4 flex flex-col items-end gap-1 text-sm text-gray-700">
           {data.discount > 0 && (
-            <span id={`${idPrefix}.discount`}>Remise : {data.discount} %</span>
+            <span id={`${idPrefix}.discount`}>
+              Remise : {data.discountType === 'AMOUNT' ? formatMoney(data.discount) : `${data.discount} %`}
+            </span>
           )}
           <span id={`${idPrefix}.totalHt`}>Total HT : {formatMoney(data.totalHt)}</span>
           <span id={`${idPrefix}.vatRate`}>TVA : {data.vatRate} %</span>
@@ -211,6 +222,14 @@ export function PublicBillingDocument({
         {error && <ErrorBlock id={`${idPrefix}.actionError`} message={error} />}
 
         <div className="mt-6 flex flex-wrap justify-end gap-2">
+          <Button
+            id={`${idPrefix}.pdf`}
+            variant="neutral"
+            disabled={acting}
+            onClick={() => void openPdf()}
+          >
+            Télécharger le PDF
+          </Button>
           {canValidate && (
             <Button
               id={`${idPrefix}.validate`}
