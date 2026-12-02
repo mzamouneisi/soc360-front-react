@@ -321,10 +321,17 @@ export function SocAdmin({ scope = 'mine' }: { scope?: 'mine' | 'all' }) {
       setActionError(tr('SocAdmin.site.web.invalide'))
       return
     }
-    const postalCode = f.zipCode.trim()
-    if (postalCode && isFranceCountry(f.country) && !/^\d{5}$/.test(postalCode)) {
-      setActionError(tr('SocAdmin.code.postal.invalide'))
-      return
+    const addressInvalid =
+      (f.country.trim() !== '' && !countryValid)
+      || (f.zipCode.trim() !== '' && !postalCodeValid)
+      || (f.city.trim() !== '' && !cityValid)
+      || (f.street.trim() !== '' && !streetValid)
+    if (addressInvalid) {
+      const confirmed = await dialog.confirm(
+        "L'adresse n'est pas valide. Voulez-vous confirmer la sauvegarde ?",
+        { variant: 'warning', danger: true, okLabel: 'Enregistrer' },
+      )
+      if (!confirmed) return
     }
     setSaving(true)
     setActionError(null)
@@ -588,7 +595,7 @@ export function SocAdmin({ scope = 'mine' }: { scope?: 'mine' | 'all' }) {
               <Card id="SocAdmin.adresse.card" className="p-4">
                 <h3 id="SocAdmin.adresse" className="text-sm font-semibold text-gray-900">Adresse</h3>
                 <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <FlagField label={tr('SocAdmin.pays')} id="SocAdmin.pays" valid={countryValid}>
+                  <FlagField label={tr('SocAdmin.pays')} id="SocAdmin.pays" valid={editingForm.form.country.trim() ? countryValid : null} kind="warning">
                     <Input id="SocAdmin.pays.input" list="SocAdmin.pays.suggestions" value={editingForm.form.country} onChange={(e) => handleCountryChange(e.target.value)} />
                     <datalist id="SocAdmin.pays.suggestions">
                       {countrySuggestions.map((country) => (
@@ -596,13 +603,13 @@ export function SocAdmin({ scope = 'mine' }: { scope?: 'mine' | 'all' }) {
                       ))}
                     </datalist>
                   </FlagField>
-                  <FlagField label={tr('SocAdmin.code.postal')} id="SocAdmin.code.postal" valid={postalCodeValid}>
+                  <FlagField label={tr('SocAdmin.code.postal')} id="SocAdmin.code.postal" valid={editingForm.form.zipCode.trim() ? postalCodeValid : null} kind="warning">
                     <Input id="SocAdmin.code.postal.input" value={editingForm.form.zipCode} onChange={(e) => void handlePostalCodeChange(e.target.value)} />
                   </FlagField>
-                  <FlagField label={tr('SocAdmin.ville')} id="SocAdmin.ville" valid={cityValid}>
+                  <FlagField label={tr('SocAdmin.ville')} id="SocAdmin.ville" valid={editingForm.form.city.trim() ? cityValid : null} kind="warning">
                     <Input id="SocAdmin.ville.input" value={editingForm.form.city} onChange={(e) => handleCityChange(e.target.value)} onBlur={() => void handleCityBlur()} />
                   </FlagField>
-                  <FlagField label={tr('SocAdmin.rue')} id="SocAdmin.rue" valid={streetValid}>
+                  <FlagField label={tr('SocAdmin.rue')} id="SocAdmin.rue" valid={editingForm.form.street.trim() ? streetValid : null} kind="warning">
                     <div className="relative">
                       <Input id="SocAdmin.rue.input" autoComplete="off" value={editingForm.form.street} onChange={(e) => handleStreetChange(e.target.value)} onBlur={() => void verifyStreet()} />
                       {streetSuggestions.length > 0 && (

@@ -356,10 +356,12 @@ export function Prospects() {
       setFormError(tr('Prospects.phone.invalid'))
       return
     }
-    const postalCode = form.postalCode.trim()
-    if (postalCode && isFranceCountry(form.country) && !/^\d{5}$/.test(postalCode)) {
-      setFormError(tr('Prospects.postalCode.invalid'))
-      return
+    if (form.kind !== 'COMPANY' && addressGreen === false) {
+      const confirmed = await dialog.confirm(
+        "L'adresse n'est pas valide. Voulez-vous confirmer la sauvegarde ?",
+        { variant: 'warning', danger: true, okLabel: 'Enregistrer' },
+      )
+      if (!confirmed) return
     }
     setSubmitting(true)
     setFormError(null)
@@ -770,13 +772,13 @@ export function Prospects() {
                 </span>
               )}
               {addressGreen === false && (
-                <span id="Prospects.address.invalid" className="font-bold text-red-600" title={tr('Prospects.address')}>
-                  X
+                <span id="Prospects.address.warning" className="font-bold text-amber-500" title="Adresse invalide">
+                  ⚠
                 </span>
               )}
             </div>
             <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <FlagField label={tr('Prospects.country')} id="Prospects.country" valid={countryValid}>
+              <FlagField label={tr('Prospects.country')} id="Prospects.country" valid={countryValid} kind="warning">
                 <Input
                   id="Prospects.country.input"
                   list="Prospects.country.suggestions"
@@ -789,14 +791,14 @@ export function Prospects() {
                   ))}
                 </datalist>
               </FlagField>
-              <FlagField label={tr('Prospects.postalCode')} id="Prospects.postalCode" valid={postalCodeValid}>
+              <FlagField label={tr('Prospects.postalCode')} id="Prospects.postalCode" valid={postalCodeValid} kind="warning">
                 <Input
                   id="Prospects.postalCode.input"
                   value={form.postalCode}
                   onChange={(event) => void handlePostalCodeChange(event.target.value)}
                 />
               </FlagField>
-              <FlagField label={tr('Prospects.city')} id="Prospects.city" valid={cityFlag}>
+              <FlagField label={tr('Prospects.city')} id="Prospects.city" valid={cityFlag} kind="warning">
                 <Input
                   id="Prospects.city.input"
                   value={form.city}
@@ -804,7 +806,7 @@ export function Prospects() {
                   onBlur={() => void handleCityBlur()}
                 />
               </FlagField>
-              <FlagField label={tr('Prospects.street')} id="Prospects.street" valid={streetFlag}>
+              <FlagField label={tr('Prospects.street')} id="Prospects.street" valid={streetFlag} kind="warning">
                 <div className="relative">
                   <Input
                     id="Prospects.street.input"

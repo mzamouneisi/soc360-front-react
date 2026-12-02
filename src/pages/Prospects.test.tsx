@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Prospects } from './Prospects'
+import { dialog } from '../components/dialog'
 import type { ProspectDto } from '../api/types'
 
 const { findAllMock, createMock, convertMock, socsGetByIdMock, socsFindAllMock, userMock, selectedSocMock } = vi.hoisted(() => {
@@ -193,14 +194,14 @@ describe('Prospects', () => {
     expect(document.getElementById('Prospects.kind.input')).toBeInTheDocument()
     expect(document.getElementById('Prospects.address.card')).toBeInTheDocument()
     expect(document.getElementById('Prospects.address')).toHaveTextContent('Prospects.address')
-    expect(document.getElementById('Prospects.address.invalid')).toBeNull()
+    expect(document.getElementById('Prospects.address.warning')).toBeNull()
     expect(document.getElementById('Prospects.address.valid')).toBeNull()
     expect(document.getElementById('Prospects.email.invalid')).toBeNull()
     expect(document.getElementById('Prospects.phone.invalid')).toBeNull()
     expect(document.getElementById('Prospects.country.valid')).toBeInTheDocument()
-    expect(document.getElementById('Prospects.postalCode.invalid')).toBeNull()
-    expect(document.getElementById('Prospects.city.invalid')).toBeNull()
-    expect(document.getElementById('Prospects.street.invalid')).toBeNull()
+    expect(document.getElementById('Prospects.postalCode.warning')).toBeNull()
+    expect(document.getElementById('Prospects.city.warning')).toBeNull()
+    expect(document.getElementById('Prospects.street.warning')).toBeNull()
   })
 
   it('marque le nom obligatoire et bloque la création tant qu’il est vide', async () => {
@@ -301,6 +302,23 @@ describe('Prospects', () => {
     await waitFor(() => expect(document.getElementById('Prospects.company.details.nom')).toHaveTextContent('Alpha Corp'))
   })
 
+  it('demande confirmation si l’adresse est invalide à la sauvegarde', async () => {
+    findAllMock.mockResolvedValue([])
+    vi.mocked(dialog.confirm).mockResolvedValueOnce(false)
+
+    await openCreateForm()
+    fireEvent.change(document.getElementById('Prospects.postalCode.input') as HTMLInputElement, {
+      target: { value: 'abc' },
+    })
+    fireEvent.click(document.getElementById('Prospects.create') as HTMLElement)
+
+    await waitFor(() => expect(dialog.confirm).toHaveBeenCalledWith(
+      "L'adresse n'est pas valide. Voulez-vous confirmer la sauvegarde ?",
+      expect.objectContaining({ variant: 'warning' }),
+    ))
+    expect(createMock).not.toHaveBeenCalled()
+  })
+
   it('affiche des flags pour pays, code postal, ville et rue', async () => {
     await openCreateForm()
     vi.stubGlobal('fetch', vi.fn(async () => ({
@@ -370,15 +388,15 @@ describe('Prospects', () => {
     })
     fireEvent.blur(document.getElementById('Prospects.city.input') as HTMLInputElement)
 
-    await waitFor(() => expect(document.getElementById('Prospects.city.invalid')).not.toBeNull())
+    await waitFor(() => expect(document.getElementById('Prospects.city.warning')).not.toBeNull())
 
     fireEvent.change(document.getElementById('Prospects.street.input') as HTMLInputElement, {
       target: { value: 'Rue Inexistante' },
     })
     fireEvent.blur(document.getElementById('Prospects.street.input') as HTMLInputElement)
 
-    await waitFor(() => expect(document.getElementById('Prospects.street.invalid')).not.toBeNull())
-    expect(document.getElementById('Prospects.address.invalid')).not.toBeNull()
+    await waitFor(() => expect(document.getElementById('Prospects.street.warning')).not.toBeNull())
+    expect(document.getElementById('Prospects.address.warning')).not.toBeNull()
   })
 
   it('affiche un flag vert/rouge pour l’email et le téléphone', async () => {
@@ -411,7 +429,7 @@ describe('Prospects', () => {
       }),
     })))
 
-    expect(document.getElementById('Prospects.address.invalid')).toBeNull()
+    expect(document.getElementById('Prospects.address.warning')).toBeNull()
     expect(document.getElementById('Prospects.address.valid')).toBeNull()
 
     fireEvent.change(document.getElementById('Prospects.postalCode.input') as HTMLInputElement, {
@@ -429,7 +447,7 @@ describe('Prospects', () => {
     await waitFor(() => expect(document.getElementById('Prospects.address.valid')).not.toBeNull(), {
       timeout: 3000,
     })
-    expect(document.getElementById('Prospects.address.invalid')).toBeNull()
+    expect(document.getElementById('Prospects.address.warning')).toBeNull()
     expect(document.getElementById('Prospects.address.valid')?.className).toContain('text-green-600')
   })
 
@@ -449,7 +467,7 @@ describe('Prospects', () => {
     fireEvent.blur(document.getElementById('Prospects.street.input') as HTMLInputElement)
 
     await new Promise((resolve) => setTimeout(resolve, 800))
-    expect(document.getElementById('Prospects.address.invalid')).not.toBeNull()
+    expect(document.getElementById('Prospects.address.warning')).not.toBeNull()
     expect(document.getElementById('Prospects.address.valid')).toBeNull()
   })
 
@@ -495,16 +513,20 @@ describe('Prospects', () => {
     expect(createMock).not.toHaveBeenCalled()
   })
 
-  it('refuse un code postal français invalide', async () => {
+  it('demande confirmation pour un code postal français invalide', async () => {
     await openCreateForm()
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ features: [] }) })))
     fireEvent.change(document.getElementById('Prospects.postalCode.input') as HTMLInputElement, {
       target: { value: '7500' },
     })
+    expect(document.getElementById('Prospects.postalCode.warning')).not.toBeNull()
     fireEvent.submit(document.getElementById('Prospects.form') as HTMLFormElement)
 
-    expect(await screen.findByText('Prospects.postalCode.invalid')).toBeInTheDocument()
-    expect(createMock).not.toHaveBeenCalled()
+    await waitFor(() => expect(dialog.confirm).toHaveBeenCalledWith(
+      "L'adresse n'est pas valide. Voulez-vous confirmer la sauvegarde ?",
+      expect.objectContaining({ variant: 'warning' }),
+    ))
+    await waitFor(() => expect(createMock).toHaveBeenCalled())
   })
 
   it('remplit la ville depuis le code postal (France)', async () => {

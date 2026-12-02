@@ -4,8 +4,10 @@ import { MemoryRouter } from 'react-router-dom'
 import { SocAdmin } from './SocAdmin'
 import type { SocDto, UserDto } from '../api/types'
 
-const { findAllMock, userMock, socsMock } = vi.hoisted(() => ({
+const { findAllMock, updateMock, confirmMock, userMock, socsMock } = vi.hoisted(() => ({
   findAllMock: vi.fn(),
+  updateMock: vi.fn(),
+  confirmMock: vi.fn().mockResolvedValue(false),
   userMock: { value: null as unknown as UserDto },
   socsMock: { value: [] as { id: number; name: string }[] },
 }))
@@ -25,6 +27,15 @@ vi.mock('../soc/AddSocModal', () => ({
 vi.mock('../api/socs', () => ({
   socsApi: {
     findAll: findAllMock,
+    update: updateMock,
+  },
+}))
+
+vi.mock('../components/dialog', () => ({
+  dialog: {
+    confirm: confirmMock,
+    success: vi.fn(),
+    error: vi.fn(),
   },
 }))
 
@@ -116,6 +127,33 @@ describe('SocAdmin', () => {
       target: { value: 'abc' },
     })
     await waitFor(() => expect(document.getElementById('SocAdmin.site.web.invalid')).not.toBeNull())
+  })
+
+  it('demande confirmation si l’adresse de la société est invalide', async () => {
+    userMock.value = adminUser
+    findAllMock.mockResolvedValue([soc()])
+
+    render(
+      <MemoryRouter>
+        <SocAdmin />
+      </MemoryRouter>,
+    )
+
+    await screen.findByText('Acme')
+    fireEvent.click(document.getElementById('table.row.1') as HTMLElement)
+    await screen.findByRole('dialog')
+
+    fireEvent.change(document.getElementById('SocAdmin.code.postal.input') as HTMLInputElement, {
+      target: { value: 'abc' },
+    })
+    fireEvent.click(document.getElementById('common.save') as HTMLElement)
+
+    await waitFor(() => expect(confirmMock).toHaveBeenCalledWith(
+      "L'adresse n'est pas valide. Voulez-vous confirmer la sauvegarde ?",
+      expect.objectContaining({ variant: 'warning' }),
+    ))
+    expect(updateMock).not.toHaveBeenCalled()
+    expect(document.getElementById('SocAdmin.code.postal.warning')).not.toBeNull()
   })
 
   it("ne propose pas la gestion du logo à l'administrateur", async () => {
