@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { authApi } from '../api/auth'
 import { getCurrentSocId, setCurrentSocId } from '../api/client'
+import { setFormatCurrency } from '../lib/format'
 import type { AddSocPayload, SocLiteDto } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 
@@ -41,6 +42,11 @@ export function SocProvider({ children }: { children: ReactNode }) {
   })
   const [loading, setLoading] = useState(false)
   const [socRevision, setSocRevision] = useState(0)
+
+  useEffect(() => {
+    const selected = socs.find((soc) => soc.id === selectedSocId)
+    setFormatCurrency(selected?.currency ?? 'EUR')
+  }, [socs, selectedSocId])
 
   const applySelection = useCallback((id: number | null) => {
     setSelectedSocIdState(id)

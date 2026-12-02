@@ -163,8 +163,8 @@ export function PublicBillingDocument({
               <tr key={line.id ?? index} id={`${idPrefix}.line.${index}`} className="border-b border-gray-100">
                 <td id={`${idPrefix}.line.${index}.description`} className="py-2">{line.description}</td>
                 <td id={`${idPrefix}.line.${index}.quantity`} className="py-2 text-right">{line.quantity}</td>
-                <td id={`${idPrefix}.line.${index}.unitPrice`} className="py-2 text-right">{formatMoney(line.unitPrice)}</td>
-                <td id={`${idPrefix}.line.${index}.amount`} className="py-2 text-right">{formatMoney(line.amount)}</td>
+                <td id={`${idPrefix}.line.${index}.unitPrice`} className="py-2 text-right">{formatMoney(line.unitPrice, data.currency)}</td>
+                <td id={`${idPrefix}.line.${index}.amount`} className="py-2 text-right">{formatMoney(line.amount, data.currency)}</td>
               </tr>
             ))}
           </tbody>
@@ -173,13 +173,13 @@ export function PublicBillingDocument({
         <div className="mt-4 flex flex-col items-end gap-1 text-sm text-gray-700">
           {data.discount > 0 && (
             <span id={`${idPrefix}.discount`}>
-              Remise : {data.discountType === 'AMOUNT' ? formatMoney(data.discount) : `${data.discount} %`}
+              Remise : {data.discountType === 'AMOUNT' ? formatMoney(data.discount, data.currency) : `${data.discount} %`}
             </span>
           )}
-          <span id={`${idPrefix}.totalHt`}>Total HT : {formatMoney(data.totalHt)}</span>
+          <span id={`${idPrefix}.totalHt`}>Total HT : {formatMoney(data.totalHt, data.currency)}</span>
           <span id={`${idPrefix}.vatRate`}>TVA : {data.vatRate} %</span>
           <span id={`${idPrefix}.totalTtc`} className="text-lg font-semibold text-gray-900">
-            Total TTC : {formatMoney(data.totalTtc)}
+            Total TTC : {formatMoney(data.totalTtc, data.currency)}
           </span>
         </div>
 

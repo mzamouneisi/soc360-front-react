@@ -55,7 +55,7 @@ const emptyForm: FormState = {
 export function Activities() {
   const { user } = useAuth()
   const dt = useDynamicTranslate()
-  const { selectedSocId } = useSoc()
+  const { selectedSocId, selectedSoc } = useSoc()
   const navigate = useNavigate()
   const isAdmin = user?.role === 'ADMIN'
   const isManager = user?.role === 'MANAGER'
@@ -120,6 +120,7 @@ export function Activities() {
       ...emptyForm,
       typeId: types?.[0] ? String(types[0].id) : '',
       socId: isAdmin ? '' : String(workingSocId ?? ''),
+      currency: selectedSoc?.currency ?? 'EUR',
     })
     setEditing(null)
     setFormError(null)

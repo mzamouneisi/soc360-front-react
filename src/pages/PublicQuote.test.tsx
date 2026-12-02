@@ -36,6 +36,7 @@ const quote: PublicBillingDto = {
   status: 'SENT',
   issueDate: '2026-11-27',
   clientName: 'Client Test',
+  currency: 'EUR',
   vatRate: 20,
   discount: 0,
   discountType: 'PERCENT',

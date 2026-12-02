@@ -106,7 +106,7 @@ const ROLE_LABELS: Record<string, string> = {
 export function Consultants() {
   const { user } = useAuth()
   const dt = useDynamicTranslate()
-  const { selectedSocId: workingSocContextId } = useSoc()
+  const { selectedSocId: workingSocContextId, selectedSoc } = useSoc()
   const isAdmin = user?.role === 'ADMIN'
   const isResponsible = user?.role === 'RESPONSIBLE_SOC'
   const isManager = user?.role === 'MANAGER'
@@ -193,6 +193,7 @@ export function Consultants() {
       role: 'CONSULTANT',
       socId: isAdmin ? '' : String(workingSocId ?? user?.socId ?? ''),
       managerId: isManager && user?.id != null ? String(user.id) : '',
+      currency: selectedSoc?.currency ?? 'EUR',
     })
     setEditing(null)
     setFormError(null)

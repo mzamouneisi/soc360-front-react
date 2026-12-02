@@ -28,6 +28,10 @@ vi.mock('../auth/AuthContext', () => ({
   useAuth: () => ({ user: userMock.value }),
 }))
 
+vi.mock('../soc/SocContext', () => ({
+  useSoc: () => ({ selectedSocId: null, selectedSoc: { id: 1, name: 'SOC', currency: 'EUR' } }),
+}))
+
 vi.mock('../api/projects', () => ({
   projectsApi: {
     findAll: findAllMock,

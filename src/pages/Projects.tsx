@@ -1,6 +1,7 @@
 import { tr } from '../i18n/translate'
 import { useState, type FormEvent } from 'react'
 import { useAuth } from '../auth/AuthContext'
+import { useSoc } from '../soc/SocContext'
 import { projectsApi } from '../api/projects'
 import { clientsApi } from '../api/clients'
 import { socsApi } from '../api/socs'
@@ -41,6 +42,7 @@ const emptyForm: FormState = {
 
 export function Projects() {
   const { user } = useAuth()
+  const { selectedSoc } = useSoc()
   const isAdmin = user?.role === 'ADMIN'
   const canEdit = user?.role === 'ADMIN' || user?.role === 'RESPONSIBLE_SOC'
 
@@ -61,7 +63,7 @@ export function Projects() {
   const [formError, setFormError] = useState<string | null>(null)
 
   function openCreate() {
-    setForm({ ...emptyForm, socId: isAdmin ? '' : String(user?.socId ?? '') })
+    setForm({ ...emptyForm, socId: isAdmin ? '' : String(user?.socId ?? ''), currency: selectedSoc?.currency ?? 'EUR' })
     setEditing(null)
     setFormError(null)
     setModalOpen(true)

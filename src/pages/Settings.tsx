@@ -9,6 +9,7 @@ import { i18nApi, type TranslatedEntry } from '../api/i18n'
 import { ApiError } from '../api/client'
 import { Card, Field, IconButton, Input, Select, Spinner, Button } from '../components/ui'
 import { RichTextArea } from '../components/RichTextArea'
+import { ValidationFlag } from '../components/FlagField'
 import { PositifInput } from '../components/PositifInput'
 import { SocLogoField } from '../components/SocLogoField'
 import { PageHeader } from '../components/data'
@@ -22,6 +23,20 @@ import { applyAppearance } from '../lib/appearance'
 import type { AppearanceScope, SocDto } from '../api/types'
 
 const FONT_SIZES = [10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 22, 24]
+const COMMON_CURRENCIES = [
+  'EUR', 'USD', 'GBP', 'CHF', 'CAD', 'MAD', 'TND', 'DZD', 'AED', 'SAR',
+  'QAR', 'KWD', 'XOF', 'XAF', 'JPY', 'CNY', 'INR', 'BRL', 'AUD', 'NZD', 'ZAR',
+]
+
+const ISO_CURRENCIES: Set<string> = new Set(
+  typeof Intl.supportedValuesOf === 'function'
+    ? Intl.supportedValuesOf('currency')
+    : COMMON_CURRENCIES,
+)
+
+function isValidCurrency(value: string): boolean {
+  return ISO_CURRENCIES.has(value.trim().toUpperCase())
+}
 
 /** Affiche le contenu de l'onglet actif uniquement. */
 function TabPanel({ active, children }: { active: boolean; children: ReactNode }) {
@@ -140,11 +155,18 @@ export function Settings() {
   const [weekendColor, setWeekendColor] = useState<string>(CRA_WEEKEND_COLOR_DEFAULT)
   const [vatRate, setVatRate] = useState<string>(String(DEFAULT_VAT_RATE))
   const [savedVatRate, setSavedVatRate] = useState<string>(String(DEFAULT_VAT_RATE))
+  const [currency, setCurrency] = useState<string>('EUR')
+  const [savedCurrency, setSavedCurrency] = useState<string>('EUR')
+  const [currencySuggestionsOpen, setCurrencySuggestionsOpen] = useState(false)
   const [socHasLogo, setSocHasLogo] = useState<boolean>(selectedSoc?.hasLogo ?? false)
   const [, setLogoChanged] = useState(false)
   const [savedLeaveDayColor, setSavedLeaveDayColor] = useState<string>(CRA_LEAVE_COLOR_DEFAULT)
   const [savedWeekendColor, setSavedWeekendColor] = useState<string>(CRA_WEEKEND_COLOR_DEFAULT)
   const [saving, setSaving] = useState(false)
+  const currencyValid = isValidCurrency(currency)
+  const currencySuggestions = COMMON_CURRENCIES
+    .filter((code) => code.includes(currency.trim().toUpperCase()))
+    .slice(0, 8)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   // Activé dès qu'un champ des paramètres est modifié (active le bouton Enregistrer).
@@ -223,12 +245,15 @@ export function Settings() {
         const leave = soc.leaveDayColor || CRA_LEAVE_COLOR_DEFAULT
         const weekend = soc.weekendColor || CRA_WEEKEND_COLOR_DEFAULT
         const vat = soc.vatRate != null ? String(soc.vatRate) : String(DEFAULT_VAT_RATE)
+        const companyCurrency = (soc.currency ?? 'EUR').toUpperCase()
         setLeaveDayColor(leave)
         setWeekendColor(weekend)
         setVatRate(vat)
         setSavedLeaveDayColor(leave)
         setSavedWeekendColor(weekend)
         setSavedVatRate(vat)
+        setCurrency(companyCurrency)
+        setSavedCurrency(companyCurrency)
         setSocHasLogo(soc.hasLogo ?? false)
         setLogoChanged(false)
       })
@@ -455,6 +480,10 @@ export function Settings() {
   }
 
   async function handleSave() {
+    if (canManageCompany && companySocId != null && !currencyValid) {
+      setError(t('settings.billing.currencyError'))
+      return
+    }
     const vatValue = Number(vatRate)
     if (canManageCompany && companySocId != null &&
         (vatRate.trim() === '' || !Number.isFinite(vatValue) || vatValue < 0 || vatValue > 100)) {
@@ -542,6 +571,11 @@ export function Settings() {
       if (canManageCompany && companySocId != null && vatRate !== savedVatRate) {
         await socsApi.updateVatRate(companySocId, vatValue)
         setSavedVatRate(vatRate)
+        await refreshSocs()
+      }
+      if (canManageCompany && companySocId != null && currency !== savedCurrency) {
+        await socsApi.updateCurrency(companySocId, currency)
+        setSavedCurrency(currency)
         await refreshSocs()
       }
       // Le bouton Enregistrer des paramètres enregistre aussi l'apparence (niveau du rôle).
@@ -1196,24 +1230,82 @@ export function Settings() {
             <p className="mt-1 text-sm text-gray-500" id="settings.billing.description">
               {t('settings.billing.description')}
             </p>
-            <div className="mt-4 flex flex-wrap items-end gap-6">
-              <Field label={t('settings.billing.vatRate')} id="settings.billing.vatRate">
-                <PositifInput
-                  id="settings.billing.vatRate.input"
-                  min="0"
-                  max="100"
-                  step="0.01"
-                  className="w-28"
-                  value={vatRate}
-                  onChange={(value) => {
-                    setVatRate(value)
-                    markDirty()
-                  }}
-                />
+            <div className="mt-4 flex flex-wrap items-start gap-6">
+              <Field
+                label={t('settings.billing.currency')}
+                id="settings.billing.currency"
+                flag={
+                  <ValidationFlag
+                    id="settings.billing.currency"
+                    valid={currencyValid}
+                    title="Devise valide"
+                  />
+                }
+              >
+                <div className="space-y-1">
+                  <div className="relative">
+                    <Input
+                      id="settings.billing.currency.input"
+                      className="w-28 uppercase"
+                      maxLength={3}
+                      value={currency}
+                      onFocus={() => setCurrencySuggestionsOpen(true)}
+                      onBlur={() => window.setTimeout(() => setCurrencySuggestionsOpen(false), 100)}
+                      onChange={(event) => {
+                        setCurrency(event.target.value.toUpperCase())
+                        setCurrencySuggestionsOpen(true)
+                        markDirty()
+                      }}
+                    />
+                    {currencySuggestionsOpen && currencySuggestions.length > 0 && (
+                      <ul
+                        id="settings.billing.currency.suggestions"
+                        className="absolute z-20 mt-1 max-h-40 w-28 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow"
+                      >
+                        {currencySuggestions.map((code) => (
+                          <li key={code}>
+                            <button
+                              type="button"
+                              id={`settings.billing.currency.suggestion.${code}`}
+                              className="block w-full px-3 py-1 text-left text-sm text-gray-700 hover:bg-gray-100"
+                              onMouseDown={(event) => event.preventDefault()}
+                              onClick={() => {
+                                setCurrency(code)
+                                setCurrencySuggestionsOpen(false)
+                                markDirty()
+                              }}
+                            >
+                              {code}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <p id="settings.billing.currencyHint" className="text-xs text-gray-500">
+                    {t('settings.billing.currencyHint')}
+                  </p>
+                </div>
               </Field>
-              <p className="pb-2 text-sm text-gray-500" id="settings.billing.vatRateHint">
-                {t('settings.billing.vatRateHint')}
-              </p>
+              <Field label={t('settings.billing.vatRate')} id="settings.billing.vatRate">
+                <div className="space-y-1">
+                  <PositifInput
+                    id="settings.billing.vatRate.input"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    className="w-28"
+                    value={vatRate}
+                    onChange={(value) => {
+                      setVatRate(value)
+                      markDirty()
+                    }}
+                  />
+                  <p id="settings.billing.vatRateHint" className="text-xs text-gray-500">
+                    {t('settings.billing.vatRateHint')}
+                  </p>
+                </div>
+              </Field>
             </div>
           </>
         )}
@@ -1641,7 +1733,7 @@ export function Settings() {
             id="common.save.button"
             className="w-auto"
             onClick={() => void handleSave()}
-            disabled={saving || !dirty}
+            disabled={saving || !dirty || (canManageCompany && companySocId != null && !currencyValid)}
           >
             {saving ? <Spinner className="border-white border-t-transparent" /> : null}
             {t('common.save')}

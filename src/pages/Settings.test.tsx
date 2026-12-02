@@ -2,11 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Settings } from './Settings'
 
-const { getByIdMock, findAllMock, updateCraColorsMock, updateVatRateMock, updateTableColorsMock, updateTableHeaderFontSizeMock, updateFormSettingsMock, refreshMeMock, uploadLogoMock, appearanceEffectiveMock, appearanceSaveMock, appearanceResetMock, appearanceRestoreMock, userMock } = vi.hoisted(() => ({
+const { getByIdMock, findAllMock, updateCraColorsMock, updateVatRateMock, updateCurrencyMock, updateTableColorsMock, updateTableHeaderFontSizeMock, updateFormSettingsMock, refreshMeMock, uploadLogoMock, appearanceEffectiveMock, appearanceSaveMock, appearanceResetMock, appearanceRestoreMock, userMock } = vi.hoisted(() => ({
   getByIdMock: vi.fn(),
   findAllMock: vi.fn().mockResolvedValue([]),
   updateCraColorsMock: vi.fn(),
   updateVatRateMock: vi.fn(),
+  updateCurrencyMock: vi.fn(),
   updateTableColorsMock: vi.fn(),
   updateTableHeaderFontSizeMock: vi.fn(),
   updateFormSettingsMock: vi.fn(),
@@ -63,6 +64,7 @@ vi.mock('../api/socs', () => ({
     getById: getByIdMock,
     updateCraColors: updateCraColorsMock,
     updateVatRate: updateVatRateMock,
+    updateCurrency: updateCurrencyMock,
     uploadLogo: uploadLogoMock,
   },
 }))
@@ -194,6 +196,55 @@ describe('Settings — couleurs CRA', () => {
     fireEvent.click(saveButtons[saveButtons.length - 1])
 
     await waitFor(() => expect(updateVatRateMock).toHaveBeenCalledWith(5, 8.5))
+  })
+
+  it('enregistre la devise de la société', async () => {
+    userMock.value = user('RESPONSIBLE_SOC')
+    getByIdMock.mockResolvedValue({
+      soc: { id: 5, name: 'Soc Test', currency: 'EUR', leaveDayColor: '#ffeeaa', weekendColor: '#eefcee', vatRate: 20 },
+      subscriptions: [],
+      payments: [],
+    })
+    updateCurrencyMock.mockResolvedValue({})
+
+    render(<Settings />)
+
+    fireEvent.click(document.getElementById('settings.tab.company') as HTMLElement)
+    await waitFor(() => expect(getByIdMock).toHaveBeenCalledWith(5))
+    fireEvent.change(document.getElementById('settings.billing.currency.input') as HTMLInputElement, {
+      target: { value: 'MAD' },
+    })
+    const saveButtons = screen.getAllByRole('button', { name: 'common.save' })
+    fireEvent.click(saveButtons[saveButtons.length - 1])
+
+    await waitFor(() => expect(updateCurrencyMock).toHaveBeenCalledWith(5, 'MAD'))
+  })
+
+  it('valide la devise, propose l’autocomplétion et bloque l’enregistrement si invalide', async () => {
+    userMock.value = user('RESPONSIBLE_SOC')
+    getByIdMock.mockResolvedValue({
+      soc: { id: 5, name: 'Soc Test', currency: 'EUR', leaveDayColor: '#ffeeaa', weekendColor: '#eefcee', vatRate: 20 },
+      subscriptions: [],
+      payments: [],
+    })
+
+    render(<Settings />)
+
+    fireEvent.click(document.getElementById('settings.tab.company') as HTMLElement)
+    await waitFor(() => expect(getByIdMock).toHaveBeenCalledWith(5))
+    const input = document.getElementById('settings.billing.currency.input') as HTMLInputElement
+
+    fireEvent.change(input, { target: { value: 'ZZZ' } })
+    expect(document.getElementById('settings.billing.currency.invalid')).not.toBeNull()
+    expect((document.getElementById('common.save.button') as HTMLButtonElement).disabled).toBe(true)
+
+    fireEvent.change(input, { target: { value: 'M' } })
+    await waitFor(() => expect(document.getElementById('settings.billing.currency.suggestion.MAD')).not.toBeNull())
+    fireEvent.click(document.getElementById('settings.billing.currency.suggestion.MAD') as HTMLElement)
+
+    expect(input.value).toBe('MAD')
+    expect(document.getElementById('settings.billing.currency.valid')).not.toBeNull()
+    expect((document.getElementById('common.save.button') as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('refuse une TVA hors bornes', async () => {

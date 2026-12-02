@@ -46,6 +46,7 @@ export interface SocLiteDto {
   website?: string | null
   vatRate?: number | null
   country?: string | null
+  currency?: string | null
 }
 
 export interface AddSocPayload {
@@ -169,6 +170,7 @@ export interface SocDto {
   dateFermeture?: string | null
   website?: string | null
   address?: Address | null
+  currency?: string | null
   leaveDayColor?: string | null
   weekendColor?: string | null
   vatRate?: number | null
@@ -987,6 +989,7 @@ export interface PublicBillingDto {
   status: BillingDocumentStatus
   issueDate: string
   clientName: string | null
+  currency: string
   vatRate: number
   discount: number
   discountType: BillingDiscountType

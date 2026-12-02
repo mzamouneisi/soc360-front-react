@@ -42,7 +42,16 @@ export const MONTHS_AR_SHORT = [
 ]
 
 let currentLocale = 'fr-FR'
+let currentCurrency = 'EUR'
 let currentLanguage: 'fr' | 'en' | 'ar' = 'fr'
+
+export function setFormatCurrency(currency: string | null | undefined): void {
+  currentCurrency = currency && currency.trim() ? currency.trim().toUpperCase() : 'EUR'
+}
+
+export function getFormatCurrency(): string {
+  return currentCurrency
+}
 
 export function setFormatLocale(locale: string): void {
   currentLocale = locale || 'fr-FR'
@@ -106,7 +115,7 @@ export function formatDateTime(value: string | null | undefined): string {
 
 export function formatMoney(
   value: number | null | undefined,
-  currency: string | null | undefined = 'EUR',
+  currency: string | null | undefined = currentCurrency,
 ): string {
   if (value === null || value === undefined) return '—'
   if (currency && currency !== 'EUR') {
