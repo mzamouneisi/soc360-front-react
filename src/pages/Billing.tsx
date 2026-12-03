@@ -7,7 +7,7 @@ import { clientsApi } from '../api/clients'
 import { projectsApi } from '../api/projects'
 import { ApiError } from '../api/client'
 import { useAsync } from '../lib/useAsync'
-import { formatDateTime, formatMoney, monthLabel, monthShort } from '../lib/format'
+import { formatDate, formatDateTime, formatMoney, monthLabel, monthShort } from '../lib/format'
 import { normalizeVatRate, socVatRate } from '../lib/vat'
 import { useSoc } from '../soc/SocContext'
 import { Card, Field, Input, RefreshButton, Select, Textarea, Button, IconButton } from '../components/ui'
@@ -567,7 +567,7 @@ export function Billing() {
               ),
             },
             { key: 'project', label: 'Mission', render: (d) => <span id={`Billing.row.${d.id}.project`}>{d.projectName ?? d.missionLabel ?? d.activityName ?? '—'}</span> },
-            { key: 'date', label: 'Date', render: (d) => <span id={`Billing.row.${d.id}.date`}>{d.issueDate}</span> },
+            { key: 'date', label: 'Date', render: (d) => <span id={`Billing.row.${d.id}.date`}>{formatDate(d.issueDate)}</span> },
             { key: 'ht', label: 'HT', render: (d) => <span id={`Billing.row.${d.id}.ht`} className="block text-right">{formatMoney(d.totalHt)}</span> },
             { key: 'ttc', label: 'TTC', render: (d) => <span id={`Billing.row.${d.id}.ttc`} className="block text-right">{formatMoney(d.totalTtc)}</span> },
             { key: 'sentAt', label: 'Envoyé le', render: (d) => <span id={`Billing.row.${d.id}.sentAt`}>{formatDateTime(d.sentToClientAt)}</span> },

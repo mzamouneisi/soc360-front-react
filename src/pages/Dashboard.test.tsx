@@ -54,6 +54,29 @@ afterEach(() => {
 })
 
 describe('Dashboard', () => {
+  it('affiche le ratio collaborateurs manager / total avec une explication au survol', async () => {
+    userMock.value = { ...baseUser, role: 'MANAGER' } as UserDto
+    overviewMock.mockResolvedValue({
+      ...overview,
+      role: 'MANAGER',
+      consultants: 2,
+      totalConsultants: 5,
+    })
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>,
+    )
+
+    await screen.findByText('2 / 5')
+    expect(document.getElementById('Dashboard.collaborateurs.2.value')).toHaveTextContent('2 / 5')
+    expect(document.getElementById('Dashboard.collaborateurs.2.link')).toHaveAttribute(
+      'title',
+      'Dashboard.collaborateurs.title',
+    )
+  })
+
   it('affiche les raccourcis consultant Mes Activités, CRA et Indisponibilités', async () => {
     userMock.value = baseUser
     overviewMock.mockResolvedValue(overview)

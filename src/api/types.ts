@@ -171,6 +171,8 @@ export interface SocDto {
   website?: string | null
   address?: Address | null
   currency?: string | null
+  invoiceAccessDays?: number | null
+  quoteValidityDays?: number | null
   leaveDayColor?: string | null
   weekendColor?: string | null
   vatRate?: number | null
@@ -996,6 +998,8 @@ export interface PublicBillingDto {
   totalHt: number
   totalTtc: number
   rejectionComment: string | null
+  publicTokenExpiresAt: string | null
+  validityDays: number
   lines: BillingLineDto[]
 }
 

@@ -44,10 +44,11 @@ export const billingApi = {
 
 export const publicBillingApi = {
   get: (token: string) => api.get<PublicBillingDto>(`/public/billing/${token}`),
-  validate: (token: string) =>
-    api.post<PublicBillingDto>(`/public/billing/${token}/validate`, {}),
-  reject: (token: string, comment: string) =>
-    api.post<PublicBillingDto>(`/public/billing/${token}/reject`, { comment }),
-  pay: (token: string) => api.post<PublicBillingDto>(`/public/billing/${token}/pay`, {}),
+  requestCode: (token: string) =>
+    api.post<{ expiresAt: string; resendAfterSeconds: number }>(`/public/billing/${token}/request-code`, {}),
+  validate: (token: string, code: string) =>
+    api.post<PublicBillingDto>(`/public/billing/${token}/validate`, { code }),
+  reject: (token: string, comment: string, code: string) =>
+    api.post<PublicBillingDto>(`/public/billing/${token}/reject`, { comment, code }),
   pdfUrl: (token: string) => api.blobUrl(`/public/billing/${token}/pdf`),
 }

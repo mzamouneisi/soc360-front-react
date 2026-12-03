@@ -3,9 +3,9 @@ import { useParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { publicBillingApi } from '../api/billing'
 import { BILLING_STATUS_LABELS } from '../lib/billingStatus'
-import { formatMoney } from '../lib/format'
-import { Badge, ErrorBlock, LoadingBlock, PageHeader } from './data'
-import { Button, Card } from './ui'
+import { formatDate, formatMoney } from '../lib/format'
+import { Badge, ErrorBlock, LoadingBlock, Modal, PageHeader } from './data'
+import { Button, Card, Field, Input, Textarea } from './ui'
 import { dialog } from './dialog'
 import type { PublicBillingDto } from '../api/types'
 
@@ -25,8 +25,15 @@ export function PublicBillingDocument({
   const { token = '' } = useParams<{ token: string }>()
   const [data, setData] = useState<PublicBillingDto | null>(null)
   const [loading, setLoading] = useState(true)
-  const [acting, setActing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [pendingAction, setPendingAction] = useState<'validate' | 'reject' | null>(null)
+  const [codeSent, setCodeSent] = useState(false)
+  const [code, setCode] = useState('')
+  const [comment, setComment] = useState('')
+  const [verifyError, setVerifyError] = useState<string | null>(null)
+  const [countdown, setCountdown] = useState(0)
+  const [sendingCode, setSendingCode] = useState(false)
+  const [submittingCode, setSubmittingCode] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -59,48 +66,67 @@ export function PublicBillingDocument({
     }
   }
 
-  async function act(kindOfAction: 'validate' | 'pay') {
-    setActing(true)
-    setError(null)
+  useEffect(() => {
+    if (countdown <= 0) return
+    const timer = window.setTimeout(() => setCountdown((value) => value - 1), 1000)
+    return () => window.clearTimeout(timer)
+  }, [countdown])
+
+  function openVerification(action: 'validate' | 'reject') {
+    setPendingAction(action)
+    setCodeSent(false)
+    setCode('')
+    setComment('')
+    setVerifyError(null)
+    setCountdown(0)
+  }
+
+  function closeVerification() {
+    setPendingAction(null)
+    setCodeSent(false)
+    setCode('')
+    setComment('')
+    setVerifyError(null)
+    setCountdown(0)
+  }
+
+  async function sendCode() {
+    setSendingCode(true)
+    setVerifyError(null)
     try {
-      const updated = kindOfAction === 'validate'
-        ? await publicBillingApi.validate(token)
-        : await publicBillingApi.pay(token)
-      setData(updated)
-      dialog.success(kindOfAction === 'validate' ? 'Document validé.' : 'Paiement enregistré.')
+      const result = await publicBillingApi.requestCode(token)
+      setCodeSent(true)
+      setCountdown(result?.resendAfterSeconds || 60)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Opération impossible.')
+      setVerifyError(err instanceof ApiError ? err.message : 'Envoi du code impossible.')
     } finally {
-      setActing(false)
+      setSendingCode(false)
     }
   }
 
-  async function reject() {
-    const comment = await dialog.prompt(
-      kind === 'QUOTE' ? 'Motif du rejet du devis (obligatoire) :' : 'Motif du rejet de la facture (obligatoire) :',
-      '',
-      {
-        title: kind === 'QUOTE' ? 'Rejeter le devis' : 'Rejeter la facture',
-        variant: 'warning',
-        okLabel: 'Rejeter',
-        danger: true,
-        multiline: true,
-      },
-    )
-    if (comment === null) return
-    if (comment.trim() === '') {
-      setError('Un commentaire est obligatoire pour rejeter ce document.')
+  async function submitCode() {
+    if (!pendingAction) return
+    if (pendingAction === 'reject' && comment.trim() === '') {
+      setVerifyError('Le commentaire de rejet est obligatoire.')
       return
     }
-    setActing(true)
-    setError(null)
+    if (code.trim() === '') {
+      setVerifyError('Saisissez le code reçu par e-mail.')
+      return
+    }
+    setSubmittingCode(true)
+    setVerifyError(null)
     try {
-      setData(await publicBillingApi.reject(token, comment.trim()))
-      dialog.success('Document rejeté.')
+      const updated = pendingAction === 'validate'
+        ? await publicBillingApi.validate(token, code.trim())
+        : await publicBillingApi.reject(token, comment.trim(), code.trim())
+      setData(updated)
+      dialog.success(pendingAction === 'validate' ? 'Document validé.' : 'Document rejeté.')
+      closeVerification()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Opération impossible.')
+      setVerifyError(err instanceof ApiError ? err.message : 'Opération impossible.')
     } finally {
-      setActing(false)
+      setSubmittingCode(false)
     }
   }
 
@@ -119,7 +145,6 @@ export function PublicBillingDocument({
   const closed = data.status === 'PAID' || data.status === 'CANCELLED'
   const canValidate = !closed && data.status !== 'VALIDATED' && data.status !== 'REJECTED'
   const canReject = !closed && data.status !== 'REJECTED' && data.status !== 'VALIDATED'
-  const canPay = kind === 'INVOICE' && data.status === 'VALIDATED'
 
   return (
     <div className="mx-auto max-w-3xl p-6">
@@ -130,8 +155,9 @@ export function PublicBillingDocument({
       />
       <Card id={`${idPrefix}.card`} className="p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span id={`${idPrefix}.number`} className="text-sm text-gray-600">
-            {data.number}
+          <span className="flex flex-wrap items-center gap-3 text-sm text-gray-600">
+            <span id={`${idPrefix}.number`}>{data.number}</span>
+            <span id={`${idPrefix}.issueDate`}>Date : {formatDate(data.issueDate)}</span>
           </span>
           <Badge
             id={`${idPrefix}.status`}
@@ -190,6 +216,16 @@ export function PublicBillingDocument({
               : 'Facture validée : vous pouvez maintenant la régler.'}
           </p>
         )}
+        {kind === 'QUOTE' && data.validityDays > 0 && (
+          <p id={`${idPrefix}.validity`} className="mt-3 text-sm text-gray-600">
+            Devis valable {data.validityDays} jours à compter de sa date d'émission.
+          </p>
+        )}
+        {kind === 'INVOICE' && data.publicTokenExpiresAt && (
+          <p id={`${idPrefix}.accessUntil`} className="mt-3 text-sm text-gray-600">
+            Facture accessible jusqu'au {formatDate(data.publicTokenExpiresAt)}.
+          </p>
+        )}
         {data.status === 'REJECTED' && (
           <div id={`${idPrefix}.rejectedNotice`} className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
             <p>{kind === 'QUOTE' ? 'Devis rejeté.' : 'Facture rejetée.'}</p>
@@ -206,7 +242,7 @@ export function PublicBillingDocument({
           <Button
             id={`${idPrefix}.pdf`}
             variant="neutral"
-            disabled={acting}
+            disabled={submittingCode}
             onClick={() => void openPdf()}
           >
             Télécharger le PDF
@@ -215,8 +251,8 @@ export function PublicBillingDocument({
             <Button
               id={`${idPrefix}.validate`}
               variant="green"
-              disabled={acting}
-              onClick={() => void act('validate')}
+              disabled={submittingCode}
+              onClick={() => openVerification('validate')}
             >
               Valider
             </Button>
@@ -225,24 +261,100 @@ export function PublicBillingDocument({
             <Button
               id={`${idPrefix}.reject`}
               variant="danger"
-              disabled={acting}
-              onClick={() => void reject()}
+              disabled={submittingCode}
+              onClick={() => openVerification('reject')}
             >
               Rejeter
             </Button>
           )}
-          {canPay && (
-            <Button
-              id={`${idPrefix}.pay`}
-              variant="primary"
-              disabled={acting}
-              onClick={() => void act('pay')}
-            >
-              Payer la facture
-            </Button>
-          )}
         </div>
       </Card>
+
+      <Modal
+        open={pendingAction != null}
+        onClose={closeVerification}
+        title={pendingAction === 'reject' ? 'Rejeter le document' : 'Valider le document'}
+        titleId={`${idPrefix}.verify.title`}
+        size="md"
+      >
+        <div className="space-y-3">
+          <p id={`${idPrefix}.verify.info`} className="text-sm text-gray-700">
+            Un code de vérification vous sera envoyé par e-mail.
+          </p>
+          {pendingAction === 'reject' && (
+            <Field label="Motif du rejet" id={`${idPrefix}.verify.comment.label`}>
+              <Textarea
+                id={`${idPrefix}.verify.comment`}
+                rows={3}
+                value={comment}
+                onChange={(event) => setComment(event.target.value)}
+              />
+            </Field>
+          )}
+          {!codeSent ? (
+            <p id={`${idPrefix}.verify.hint`} className="text-sm text-gray-600">
+              Cliquez sur Envoyer pour recevoir le code.
+            </p>
+          ) : (
+            <>
+              <Field label="Code de vérification" id={`${idPrefix}.verify.code.label`}>
+                <Input
+                  id={`${idPrefix}.verify.code`}
+                  value={code}
+                  maxLength={6}
+                  autoFocus
+                  onChange={(event) => setCode(event.target.value)}
+                />
+              </Field>
+              <p id={`${idPrefix}.verify.countdown`} className="text-xs text-gray-500">
+                {countdown > 0
+                  ? `Nouveau code possible dans ${countdown} s.`
+                  : 'Vous pouvez demander un nouveau code.'}
+              </p>
+            </>
+          )}
+          {verifyError && <ErrorBlock id={`${idPrefix}.verify.error`} message={verifyError} />}
+          <div className="flex flex-wrap justify-end gap-2">
+            {!codeSent && (
+              <Button
+                id={`${idPrefix}.verify.send`}
+                variant="primary"
+                disabled={sendingCode}
+                onClick={() => void sendCode()}
+              >
+                Envoyer
+              </Button>
+            )}
+            {codeSent && (
+              <>
+                <Button
+                  id={`${idPrefix}.verify.resend`}
+                  variant="neutral"
+                  disabled={sendingCode || countdown > 0}
+                  onClick={() => void sendCode()}
+                >
+                  Renvoyer le code
+                </Button>
+                <Button
+                  id={`${idPrefix}.verify.submit`}
+                  variant="primary"
+                  disabled={submittingCode}
+                  onClick={() => void submitCode()}
+                >
+                  Soumettre le code
+                </Button>
+              </>
+            )}
+            <Button
+              id={`${idPrefix}.verify.cancel`}
+              variant="neutral"
+              onClick={closeVerification}
+            >
+              Annuler
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   )
 }

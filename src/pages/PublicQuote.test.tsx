@@ -2,11 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { PublicQuote } from './PublicQuote'
-import { dialog } from '../components/dialog'
 import type { PublicBillingDto } from '../api/types'
 
-const { getMock, validateMock, rejectMock, pdfMock } = vi.hoisted(() => ({
+const { getMock, requestCodeMock, validateMock, rejectMock, pdfMock } = vi.hoisted(() => ({
   getMock: vi.fn(),
+  requestCodeMock: vi.fn(),
   validateMock: vi.fn(),
   rejectMock: vi.fn(),
   pdfMock: vi.fn(),
@@ -15,6 +15,7 @@ const { getMock, validateMock, rejectMock, pdfMock } = vi.hoisted(() => ({
 vi.mock('../api/billing', () => ({
   publicBillingApi: {
     get: getMock,
+    requestCode: requestCodeMock,
     validate: validateMock,
     reject: rejectMock,
     pdfUrl: pdfMock,
@@ -26,7 +27,6 @@ vi.mock('../components/dialog', () => ({
     success: vi.fn(),
     error: vi.fn(),
     confirm: vi.fn().mockResolvedValue(true),
-    prompt: vi.fn().mockResolvedValue('Trop cher'),
   },
 }))
 
@@ -43,6 +43,8 @@ const quote: PublicBillingDto = {
   totalHt: 100,
   totalTtc: 120,
   rejectionComment: null,
+  publicTokenExpiresAt: null,
+  validityDays: 30,
   lines: [{ id: 1, description: 'Prestation', quantity: 1, unitPrice: 100, amount: 100 }],
 }
 
@@ -61,15 +63,15 @@ afterEach(() => {
 })
 
 describe('PublicQuote', () => {
-  it('affiche le devis via le lien sécurisé', async () => {
+  it('affiche le devis et sa validité via le lien sécurisé', async () => {
     getMock.mockResolvedValue(quote)
 
     renderPage()
 
     await waitFor(() => expect(document.getElementById('PublicQuote.status')).not.toBeNull())
     expect(getMock).toHaveBeenCalledWith('tok-devis')
-    expect(document.getElementById('PublicQuote.number')).toHaveTextContent('D-2026-001')
     expect(document.getElementById('PublicQuote.status')).toHaveTextContent('Envoyé')
+    expect(document.getElementById('PublicQuote.validity')).toHaveTextContent('30 jours')
   })
 
   it('affiche une erreur si le lien est invalide ou expiré', async () => {
@@ -80,18 +82,27 @@ describe('PublicQuote', () => {
     await waitFor(() => expect(document.getElementById('PublicQuote.error')).not.toBeNull())
   })
 
-  it('valide le devis et masque le bouton Rejeter', async () => {
+  it('valide le devis après vérification par code e-mail', async () => {
     getMock.mockResolvedValue(quote)
+    requestCodeMock.mockResolvedValue({ expiresAt: '2026-12-03T00:00:00Z', resendAfterSeconds: 60 })
     validateMock.mockResolvedValue({ ...quote, status: 'VALIDATED' })
 
     renderPage()
 
     await waitFor(() => expect(document.getElementById('PublicQuote.validate')).not.toBeNull())
     fireEvent.click(document.getElementById('PublicQuote.validate') as HTMLElement)
+    expect(document.getElementById('PublicQuote.verify.info')).toBeInTheDocument()
+    fireEvent.click(document.getElementById('PublicQuote.verify.send') as HTMLElement)
 
-    await waitFor(() => expect(validateMock).toHaveBeenCalledWith('tok-devis'))
+    await waitFor(() => expect(requestCodeMock).toHaveBeenCalledWith('tok-devis'))
+    await waitFor(() => expect(document.getElementById('PublicQuote.verify.code')).not.toBeNull())
+    fireEvent.change(document.getElementById('PublicQuote.verify.code') as HTMLInputElement, {
+      target: { value: '123456' },
+    })
+    fireEvent.click(document.getElementById('PublicQuote.verify.submit') as HTMLElement)
+
+    await waitFor(() => expect(validateMock).toHaveBeenCalledWith('tok-devis', '123456'))
     await waitFor(() => expect(document.getElementById('PublicQuote.status')).toHaveTextContent('Validée'))
-    expect(document.getElementById('PublicQuote.validatedNotice')).not.toBeNull()
     expect(document.getElementById('PublicQuote.reject')).toBeNull()
   })
 
@@ -110,20 +121,29 @@ describe('PublicQuote', () => {
     open.mockRestore()
   })
 
-  it('rejette le devis avec un commentaire', async () => {
+  it('rejette le devis avec commentaire et code', async () => {
     getMock.mockResolvedValue(quote)
+    requestCodeMock.mockResolvedValue({ expiresAt: '2026-12-03T00:00:00Z', resendAfterSeconds: 60 })
     rejectMock.mockResolvedValue({ ...quote, status: 'REJECTED', rejectionComment: 'Trop cher' })
 
     renderPage()
 
     await waitFor(() => expect(document.getElementById('PublicQuote.reject')).not.toBeNull())
     fireEvent.click(document.getElementById('PublicQuote.reject') as HTMLElement)
+    fireEvent.change(document.getElementById('PublicQuote.verify.comment') as HTMLTextAreaElement, {
+      target: { value: 'Trop cher' },
+    })
+    fireEvent.click(document.getElementById('PublicQuote.verify.send') as HTMLElement)
 
-    await waitFor(() => expect(rejectMock).toHaveBeenCalledWith('tok-devis', 'Trop cher'))
-    expect(vi.mocked(dialog.prompt).mock.calls[0][2]).toMatchObject({ multiline: true })
+    await waitFor(() => expect(requestCodeMock).toHaveBeenCalledWith('tok-devis'))
+    await waitFor(() => expect(document.getElementById('PublicQuote.verify.code')).not.toBeNull())
+    fireEvent.change(document.getElementById('PublicQuote.verify.code') as HTMLInputElement, {
+      target: { value: '654321' },
+    })
+    fireEvent.click(document.getElementById('PublicQuote.verify.submit') as HTMLElement)
+
+    await waitFor(() => expect(rejectMock).toHaveBeenCalledWith('tok-devis', 'Trop cher', '654321'))
     await waitFor(() => expect(document.getElementById('PublicQuote.status')).toHaveTextContent('Rejeté'))
     expect(document.getElementById('PublicQuote.rejectionComment')).toHaveTextContent('Trop cher')
-    expect(document.getElementById('PublicQuote.validate')).toBeNull()
-    expect(document.getElementById('PublicQuote.reject')).toBeNull()
   })
 })

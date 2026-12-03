@@ -10,7 +10,7 @@ import { ApiError } from '../api/client'
 import { Card, Field, IconButton, Input, Select, Spinner, Button } from '../components/ui'
 import { RichTextArea } from '../components/RichTextArea'
 import { ValidationFlag } from '../components/FlagField'
-import { PositifInput } from '../components/PositifInput'
+import { PositifInput, StrictPositifInput } from '../components/PositifInput'
 import { SocLogoField } from '../components/SocLogoField'
 import { PageHeader } from '../components/data'
 import { dialog } from '../components/dialog'
@@ -157,6 +157,10 @@ export function Settings() {
   const [savedVatRate, setSavedVatRate] = useState<string>(String(DEFAULT_VAT_RATE))
   const [currency, setCurrency] = useState<string>('EUR')
   const [savedCurrency, setSavedCurrency] = useState<string>('EUR')
+  const [invoiceAccessDays, setInvoiceAccessDays] = useState<string>('7')
+  const [savedInvoiceAccessDays, setSavedInvoiceAccessDays] = useState<string>('7')
+  const [quoteValidityDays, setQuoteValidityDays] = useState<string>('30')
+  const [savedQuoteValidityDays, setSavedQuoteValidityDays] = useState<string>('30')
   const [currencySuggestionsOpen, setCurrencySuggestionsOpen] = useState(false)
   const [socHasLogo, setSocHasLogo] = useState<boolean>(selectedSoc?.hasLogo ?? false)
   const [, setLogoChanged] = useState(false)
@@ -246,6 +250,8 @@ export function Settings() {
         const weekend = soc.weekendColor || CRA_WEEKEND_COLOR_DEFAULT
         const vat = soc.vatRate != null ? String(soc.vatRate) : String(DEFAULT_VAT_RATE)
         const companyCurrency = (soc.currency ?? 'EUR').toUpperCase()
+        const invoiceDays = String(soc.invoiceAccessDays ?? 7)
+        const quoteDays = String(soc.quoteValidityDays ?? 30)
         setLeaveDayColor(leave)
         setWeekendColor(weekend)
         setVatRate(vat)
@@ -254,6 +260,10 @@ export function Settings() {
         setSavedVatRate(vat)
         setCurrency(companyCurrency)
         setSavedCurrency(companyCurrency)
+        setInvoiceAccessDays(invoiceDays)
+        setSavedInvoiceAccessDays(invoiceDays)
+        setQuoteValidityDays(quoteDays)
+        setSavedQuoteValidityDays(quoteDays)
         setSocHasLogo(soc.hasLogo ?? false)
         setLogoChanged(false)
       })
@@ -576,6 +586,17 @@ export function Settings() {
       if (canManageCompany && companySocId != null && currency !== savedCurrency) {
         await socsApi.updateCurrency(companySocId, currency)
         setSavedCurrency(currency)
+        await refreshSocs()
+      }
+      if (canManageCompany && companySocId != null
+          && (invoiceAccessDays !== savedInvoiceAccessDays || quoteValidityDays !== savedQuoteValidityDays)) {
+        await socsApi.updateBillingDurations(
+          companySocId,
+          Number(invoiceAccessDays),
+          Number(quoteValidityDays),
+        )
+        setSavedInvoiceAccessDays(invoiceAccessDays)
+        setSavedQuoteValidityDays(quoteValidityDays)
         await refreshSocs()
       }
       // Le bouton Enregistrer des paramètres enregistre aussi l'apparence (niveau du rôle).
@@ -1303,6 +1324,44 @@ export function Settings() {
                   />
                   <p id="settings.billing.vatRateHint" className="text-xs text-gray-500">
                     {t('settings.billing.vatRateHint')}
+                  </p>
+                </div>
+              </Field>
+              <Field label={t('settings.billing.invoiceAccessDays')} id="settings.billing.invoiceAccessDays">
+                <div className="space-y-1">
+                  <StrictPositifInput
+                    id="settings.billing.invoiceAccessDays.input"
+                    min="1"
+                    max="365"
+                    step="1"
+                    className="w-28"
+                    value={invoiceAccessDays}
+                    onChange={(value) => {
+                      setInvoiceAccessDays(value)
+                      markDirty()
+                    }}
+                  />
+                  <p id="settings.billing.invoiceAccessHint" className="text-xs text-gray-500">
+                    {t('settings.billing.invoiceAccessHint')}
+                  </p>
+                </div>
+              </Field>
+              <Field label={t('settings.billing.quoteValidityDays')} id="settings.billing.quoteValidityDays">
+                <div className="space-y-1">
+                  <StrictPositifInput
+                    id="settings.billing.quoteValidityDays.input"
+                    min="1"
+                    max="365"
+                    step="1"
+                    className="w-28"
+                    value={quoteValidityDays}
+                    onChange={(value) => {
+                      setQuoteValidityDays(value)
+                      markDirty()
+                    }}
+                  />
+                  <p id="settings.billing.quoteValidityHint" className="text-xs text-gray-500">
+                    {t('settings.billing.quoteValidityHint')}
                   </p>
                 </div>
               </Field>

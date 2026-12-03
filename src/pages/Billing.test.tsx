@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Billing } from './Billing'
-import { formatMoney } from '../lib/format'
+import { formatDate, formatMoney } from '../lib/format'
 import type { ActivityDto, BillingDocumentDto } from '../api/types'
 
 const { createMock, listMock, activitiesMock, duplicateMock, clientsMock, sendPreviewMock, sendMock, getByIdMock, updateMock } = vi.hoisted(() => ({
@@ -573,6 +573,15 @@ describe('Billing — TVA par défaut', () => {
       discount: 10,
       discountType: 'AMOUNT',
     })))
+  })
+
+  it('affiche la date du document au format de la langue', async () => {
+    listMock.mockResolvedValue([quote])
+
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('Billing.row.1.date')).not.toBeNull())
+    expect(document.getElementById('Billing.row.1.date')).toHaveTextContent(formatDate(quote.issueDate))
   })
 
   it('affiche le statut coloré dans la liste', async () => {

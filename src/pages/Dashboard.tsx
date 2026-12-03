@@ -69,7 +69,13 @@ export function Dashboard() {
 
           {(user.role === 'RESPONSIBLE_SOC' || user.role === 'MANAGER') && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <StatCard id="Dashboard.collaborateurs.2" label={tr('Dashboard.collaborateurs')} value={data.consultants ?? 0} to="/consultants" />
+              <StatCard
+                id="Dashboard.collaborateurs.2"
+                label={tr('Dashboard.collaborateurs')}
+                value={`${data.consultants ?? 0} / ${data.totalConsultants ?? 0}`}
+                title={tr('Dashboard.collaborateurs.title')}
+                to="/consultants"
+              />
               <StatCard
                 id="Dashboard.notes.de.frais.en.attente"
                 label={tr('Dashboard.notes.de.frais.en.attente')}
@@ -208,9 +214,9 @@ export function Dashboard() {
   )
 }
 
-function StatCard({ label, value, to, id }: { label: string; value: number; to: string; id?: string }) {
+function StatCard({ label, value, to, id, title }: { label: string; value: number | string; to: string; id?: string; title?: string }) {
   return (
-    <Link id={id ? `${id}.link` : undefined} to={to}>
+    <Link id={id ? `${id}.link` : undefined} to={to} title={title}>
       <Card id={id ? `${id}.card` : undefined} className="p-5 transition hover:shadow-md" style={DASH_CARD}>
         <p id={id} className="text-sm font-medium text-gray-500">{label}</p>
         <p id={id ? `${id}.value` : undefined} className="mt-2 text-3xl font-bold text-gray-900">{value}</p>

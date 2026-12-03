@@ -2,12 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Settings } from './Settings'
 
-const { getByIdMock, findAllMock, updateCraColorsMock, updateVatRateMock, updateCurrencyMock, updateTableColorsMock, updateTableHeaderFontSizeMock, updateFormSettingsMock, refreshMeMock, uploadLogoMock, appearanceEffectiveMock, appearanceSaveMock, appearanceResetMock, appearanceRestoreMock, userMock } = vi.hoisted(() => ({
+const { getByIdMock, findAllMock, updateCraColorsMock, updateVatRateMock, updateCurrencyMock, updateBillingDurationsMock, updateTableColorsMock, updateTableHeaderFontSizeMock, updateFormSettingsMock, refreshMeMock, uploadLogoMock, appearanceEffectiveMock, appearanceSaveMock, appearanceResetMock, appearanceRestoreMock, userMock } = vi.hoisted(() => ({
   getByIdMock: vi.fn(),
   findAllMock: vi.fn().mockResolvedValue([]),
   updateCraColorsMock: vi.fn(),
   updateVatRateMock: vi.fn(),
   updateCurrencyMock: vi.fn(),
+  updateBillingDurationsMock: vi.fn(),
   updateTableColorsMock: vi.fn(),
   updateTableHeaderFontSizeMock: vi.fn(),
   updateFormSettingsMock: vi.fn(),
@@ -65,6 +66,7 @@ vi.mock('../api/socs', () => ({
     updateCraColors: updateCraColorsMock,
     updateVatRate: updateVatRateMock,
     updateCurrency: updateCurrencyMock,
+    updateBillingDurations: updateBillingDurationsMock,
     uploadLogo: uploadLogoMock,
   },
 }))
@@ -245,6 +247,40 @@ describe('Settings — couleurs CRA', () => {
     expect(input.value).toBe('MAD')
     expect(document.getElementById('settings.billing.currency.valid')).not.toBeNull()
     expect((document.getElementById('common.save.button') as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('enregistre les durées facture et devis', async () => {
+    userMock.value = user('RESPONSIBLE_SOC')
+    getByIdMock.mockResolvedValue({
+      soc: {
+        id: 5,
+        name: 'Soc Test',
+        currency: 'EUR',
+        invoiceAccessDays: 7,
+        quoteValidityDays: 30,
+        leaveDayColor: '#ffeeaa',
+        weekendColor: '#eefcee',
+        vatRate: 20,
+      },
+      subscriptions: [],
+      payments: [],
+    })
+    updateBillingDurationsMock.mockResolvedValue({})
+
+    render(<Settings />)
+
+    fireEvent.click(document.getElementById('settings.tab.company') as HTMLElement)
+    await waitFor(() => expect(getByIdMock).toHaveBeenCalledWith(5))
+    fireEvent.change(document.getElementById('settings.billing.invoiceAccessDays.input') as HTMLInputElement, {
+      target: { value: '10' },
+    })
+    fireEvent.change(document.getElementById('settings.billing.quoteValidityDays.input') as HTMLInputElement, {
+      target: { value: '45' },
+    })
+    const saveButtons = screen.getAllByRole('button', { name: 'common.save' })
+    fireEvent.click(saveButtons[saveButtons.length - 1])
+
+    await waitFor(() => expect(updateBillingDurationsMock).toHaveBeenCalledWith(5, 10, 45))
   })
 
   it('refuse une TVA hors bornes', async () => {

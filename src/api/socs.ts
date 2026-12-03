@@ -45,6 +45,8 @@ export const socsApi = {
     api.put<SocDto>(`/socs/${id}/cra-colors`, colors),
   updateCurrency: (id: number, currency: string) =>
     api.put<SocDto>(`/socs/${id}/currency`, { currency }),
+  updateBillingDurations: (id: number, invoiceAccessDays: number, quoteValidityDays: number) =>
+    api.put<SocDto>(`/socs/${id}/billing-durations`, { invoiceAccessDays, quoteValidityDays }),
   updateVatRate: (id: number, vatRate: number) =>
     api.put<SocDto>(`/socs/${id}/vat-rate`, { vatRate }),
   uploadLogo: (id: number, file: File) => {
