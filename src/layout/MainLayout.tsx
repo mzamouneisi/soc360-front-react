@@ -143,7 +143,7 @@ export function MainLayout() {
   if (!user) return null
 
   const isAdmin = user.role === 'ADMIN'
-  const _LAST_COMMIT_ = '2026_12_03_17_21_35'
+  const _LAST_COMMIT_ = '2026_12_03_17_44_14'
 
   const sections: NavSection[] = [
     {
