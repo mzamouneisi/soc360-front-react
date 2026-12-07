@@ -4,7 +4,7 @@ import { Billing } from './Billing'
 import { formatDate, formatMoney } from '../lib/format'
 import type { ActivityDto, BillingDocumentDto } from '../api/types'
 
-const { createMock, listMock, activitiesMock, duplicateMock, clientsMock, sendPreviewMock, sendMock, getByIdMock, updateMock } = vi.hoisted(() => ({
+const { createMock, listMock, activitiesMock, duplicateMock, clientsMock, sendPreviewMock, sendMock, getByIdMock, updateMock, cancelMock, promptMock } = vi.hoisted(() => ({
   createMock: vi.fn(),
   listMock: vi.fn().mockResolvedValue([]),
   activitiesMock: vi.fn().mockResolvedValue([]),
@@ -14,6 +14,8 @@ const { createMock, listMock, activitiesMock, duplicateMock, clientsMock, sendPr
   sendMock: vi.fn(),
   getByIdMock: vi.fn(),
   updateMock: vi.fn(),
+  cancelMock: vi.fn(),
+  promptMock: vi.fn(),
 }))
 
 vi.mock('../auth/AuthContext', () => ({
@@ -72,6 +74,7 @@ vi.mock('../api/billing', () => ({
     pdfUrl: vi.fn().mockResolvedValue('blob:preview'),
     sendPreview: sendPreviewMock,
     send: sendMock,
+    cancel: cancelMock,
   },
 }))
 
@@ -93,6 +96,7 @@ vi.mock('../components/dialog', () => ({
     success: vi.fn(),
     error: vi.fn(),
     info: vi.fn(),
+    prompt: promptMock,
   },
 }))
 
@@ -146,6 +150,205 @@ const quote: BillingDocumentDto = {
   history: [],
   lines: [{ id: 1, description: 'Prestation', quantity: 1, unitPrice: 100, amount: 100 }],
 }
+
+describe('Billing — annulation par le prestataire', () => {
+  it('exige un motif, annule la facture puis masque les actions interdites', async () => {
+    const invoice: BillingDocumentDto = {
+      ...quote,
+      id: 2,
+      type: 'INVOICE',
+      number: 'F-2026-001',
+      status: 'SENT',
+      frozen: true,
+      sentToClientAt: '2026-12-07T10:00:00Z',
+      rejectionComment: null,
+    }
+    const cancelled: BillingDocumentDto = {
+      ...invoice,
+      status: 'CANCELLED',
+      frozen: true,
+      rejectionComment: 'Prestation non réalisée',
+    }
+    listMock.mockResolvedValue([invoice])
+    promptMock.mockResolvedValue('Prestation non réalisée')
+    cancelMock.mockResolvedValue(cancelled)
+
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('table.row.2')).not.toBeNull())
+    fireEvent.click(document.getElementById('table.row.2') as HTMLElement)
+    fireEvent.click(document.getElementById('Billing.view.cancelInvoice') as HTMLElement)
+
+    await waitFor(() => expect(cancelMock).toHaveBeenCalledWith(2, 'Prestation non réalisée'))
+    expect(document.getElementById('Billing.view.rejection.comment')).toHaveTextContent('Prestation non réalisée')
+    expect(document.getElementById('Billing.view.send')).toBeNull()
+    expect(document.getElementById('Billing.view.addLine')).toBeNull()
+    expect(document.getElementById('Billing.view.line.0.remove')).toBeNull()
+    expect(document.getElementById('Billing.view.cancelInvoice')).toBeNull()
+  })
+})
+
+describe('Billing — liens facture', () => {
+  it('ne propose pas Avoir sur une facture non annulée', async () => {
+    const invoice: BillingDocumentDto = {
+      ...quote, id: 2, type: 'INVOICE', number: 'F-2026-001', status: 'SENT', frozen: true,
+    }
+    listMock.mockResolvedValue([invoice])
+
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('table.row.2')).not.toBeNull())
+    fireEvent.click(document.getElementById('table.row.2') as HTMLElement)
+    expect(document.getElementById('Billing.view.duplicate')).toBeNull()
+    expect(document.getElementById('Billing.view.openQuote')).toBeNull()
+    expect(document.getElementById('Billing.view.payment')).toBeNull()
+    expect(document.getElementById('Billing.view.cancelInvoice')).toBeNull()
+  })
+
+  it('propose Encaisser sur un avoir envoyé', async () => {
+    const creditNote: BillingDocumentDto = {
+      ...quote,
+      id: 5,
+      type: 'INVOICE',
+      number: 'F-2026-001-AVOIR',
+      status: 'CREDIT_NOTE',
+      frozen: true,
+      sentToClientAt: '2026-12-07T10:00:00Z',
+      paidAmount: 0,
+      totalTtc: -120,
+    }
+    listMock.mockResolvedValue([creditNote])
+
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('table.row.5')).not.toBeNull())
+    fireEvent.click(document.getElementById('table.row.5') as HTMLElement)
+    expect(document.getElementById('Billing.view.payment')).not.toBeNull()
+    expect(document.getElementById('Billing.view.payment')).not.toBeDisabled()
+    expect(document.getElementById('Billing.view.cancelInvoice')).toBeNull()
+  })
+
+  it('désactive Encaisser quand la facture est payée totalement', async () => {
+    const paidInvoice: BillingDocumentDto = {
+      ...quote,
+      id: 6,
+      type: 'INVOICE',
+      number: 'F-2026-003',
+      status: 'PAID',
+      frozen: true,
+      sentToClientAt: '2026-12-07T10:00:00Z',
+      paidAmount: 120,
+    }
+    listMock.mockResolvedValue([paidInvoice])
+
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('table.row.6')).not.toBeNull())
+    fireEvent.click(document.getElementById('table.row.6') as HTMLElement)
+    expect(document.getElementById('Billing.view.payment')).not.toBeNull()
+    expect(document.getElementById('Billing.view.payment')).toBeDisabled()
+  })
+
+  it('propose Encaisser et Annuler seulement après envoi de la facture', async () => {
+    const sentInvoice: BillingDocumentDto = {
+      ...quote,
+      id: 4,
+      type: 'INVOICE',
+      number: 'F-2026-002',
+      status: 'SENT',
+      frozen: true,
+      sentToClientAt: '2026-12-07T10:00:00Z',
+    }
+    listMock.mockResolvedValue([sentInvoice])
+
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('table.row.4')).not.toBeNull())
+    fireEvent.click(document.getElementById('table.row.4') as HTMLElement)
+    expect(document.getElementById('Billing.view.payment')).not.toBeNull()
+    expect(document.getElementById('Billing.view.cancelInvoice')).not.toBeNull()
+  })
+
+  it('crée un avoir lié à une facture annulée et affiche le lien', async () => {
+    const cancelled: BillingDocumentDto = {
+      ...quote,
+      id: 2,
+      type: 'INVOICE',
+      number: 'F-2026-001',
+      status: 'CANCELLED',
+      frozen: true,
+      rejectionComment: 'Erreur de facturation',
+    }
+    const creditNote: BillingDocumentDto = {
+      ...quote,
+      id: 3,
+      type: 'INVOICE',
+      number: 'F-2026-001-AVOIR',
+      status: 'CREDIT_NOTE',
+      frozen: false,
+      duplicatedFromId: 2,
+      duplicatedFromNumber: 'F-2026-001',
+      totalHt: -100,
+      totalTtc: -120,
+    }
+    listMock.mockResolvedValue([cancelled])
+    duplicateMock.mockResolvedValue(creditNote)
+
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('table.row.2')).not.toBeNull())
+    fireEvent.click(document.getElementById('table.row.2') as HTMLElement)
+    fireEvent.click(document.getElementById('Billing.view.duplicate') as HTMLElement)
+
+    await waitFor(() => expect(duplicateMock).toHaveBeenCalledWith(2))
+    await waitFor(() => expect(document.getElementById('Billing.view.openMother')).toHaveTextContent('Voir la facture annulée'))
+    expect(document.getElementById('Billing.view.save')).not.toBeNull()
+    expect(document.getElementById('Billing.view.addLine')).not.toBeNull()
+    expect(document.getElementById('Billing.view.line.0.remove')).not.toBeNull()
+    expect(document.getElementById('Billing.view.send')).not.toBeDisabled()
+  })
+})
+
+describe('Billing — ordre de la liste', () => {
+  it('trie les devis et factures par date de modification décroissante', async () => {
+    listMock.mockResolvedValue([
+      { ...quote, id: 1, number: 'ANCIEN', updatedAt: '2026-12-01T10:00:00Z' },
+      { ...quote, id: 2, number: 'RECENT', updatedAt: '2026-12-07T10:00:00Z' },
+    ])
+
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('table.row.2')).not.toBeNull())
+    const rows = document.querySelectorAll('tbody tr')
+    expect(rows[0].id).toBe('table.row.2')
+    expect(rows[1].id).toBe('table.row.1')
+  })
+})
+
+describe('Billing — suppression des documents figés', () => {
+  it('masque la suppression d’un devis envoyé ou validé', async () => {
+    const sent: BillingDocumentDto = { ...quote, id: 2, status: 'SENT', frozen: true }
+    const validated: BillingDocumentDto = {
+      ...quote, id: 3, status: 'VALIDATED', validated: true, frozen: true,
+    }
+    listMock.mockResolvedValue([sent, validated])
+
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('table.row.2')).not.toBeNull())
+    expect(document.getElementById('Billing.row.2.delete')).toBeNull()
+    expect(document.getElementById('Billing.row.3.delete')).toBeNull()
+
+    fireEvent.click(document.getElementById('table.row.2') as HTMLElement)
+    expect(document.getElementById('Billing.view.delete')).toBeNull()
+    expect(document.getElementById('Billing.view.save')).toBeNull()
+    fireEvent.click(document.getElementById('Billing.view.cancel') as HTMLElement)
+
+    fireEvent.click(document.getElementById('table.row.3') as HTMLElement)
+    expect(document.getElementById('Billing.view.delete')).toBeNull()
+    expect(document.getElementById('Billing.view.save')).toBeNull()
+  })
+})
 
 describe('Billing — TVA par défaut', () => {
   it('pré-remplit la TVA du nouveau devis avec la valeur de la société', async () => {
@@ -233,6 +436,10 @@ describe('Billing — TVA par défaut', () => {
     fireEvent.submit(document.getElementById('Billing.form') as HTMLFormElement)
 
     await waitFor(() => expect(createMock).toHaveBeenCalled())
+    expect(createMock).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'QUOTE',
+      parentQuoteId: null,
+    }))
   })
 
   it('affiche le X du prix uniquement si le prix n’est pas strictement positif', async () => {
@@ -412,7 +619,14 @@ describe('Billing — TVA par défaut', () => {
   })
 
   it('ouvre la facture générée après « Continuer »', async () => {
-    const validatedQuote = { ...quote, status: 'VALIDATED' as const, validated: true, frozen: true, generatedInvoiceId: null }
+    const validatedQuote = {
+      ...quote,
+      activityId: 30,
+      status: 'VALIDATED' as const,
+      validated: true,
+      frozen: true,
+      generatedInvoiceId: null,
+    }
     listMock.mockResolvedValue([validatedQuote])
     createMock.mockResolvedValue({
       ...quote,
@@ -430,14 +644,21 @@ describe('Billing — TVA par défaut', () => {
 
     await waitFor(() => expect(document.getElementById('table.row.1')).not.toBeNull())
     fireEvent.click(document.getElementById('table.row.1') as HTMLElement)
+    expect(document.getElementById('Billing.view.convert')).toHaveTextContent('Créer une facture')
     fireEvent.click(document.getElementById('Billing.view.convert') as HTMLElement)
 
+    await waitFor(() => expect(createMock).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'INVOICE',
+      parentQuoteId: 1,
+      activityId: 30,
+    })))
     await waitFor(() => expect(document.getElementById('Billing.result.message')).not.toBeNull())
     fireEvent.click(document.getElementById('Billing.result.confirm') as HTMLElement)
 
     await waitFor(() => expect(document.getElementById('Billing.result.message')).toBeNull())
     expect(await screen.findByText(/Facture - INV-1/)).toBeInTheDocument()
     expect(document.getElementById('Billing.view.convert')).toBeNull()
+    expect(document.getElementById('Billing.view.openQuote')).toHaveTextContent('Voir le devis parent')
   })
 
   it('passe le statut à Envoyé après l’envoi par email', async () => {
@@ -596,7 +817,7 @@ describe('Billing — TVA par défaut', () => {
     await waitFor(() => expect(document.getElementById('Billing.row.1.status')).not.toBeNull())
     expect(document.getElementById('Billing.row.1.status')).toHaveTextContent('Validée')
     expect(document.getElementById('Billing.row.1.status')?.className).toContain('bg-green-100')
-    expect(document.getElementById('Billing.row.2.status')).toHaveTextContent('Payée')
+    expect(document.getElementById('Billing.row.2.status')).toHaveTextContent('Payée total')
     expect(document.getElementById('Billing.row.2.status')?.className).toContain('bg-green-600')
     expect(document.getElementById('Billing.row.3.status')).toHaveTextContent('Rejeté')
     expect(document.getElementById('Billing.row.3.status')?.className).toContain('bg-red-100')

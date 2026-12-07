@@ -913,7 +913,7 @@ export interface DashboardOverview {
 }
 
 export type BillingDocumentType = 'QUOTE' | 'INVOICE'
-export type BillingDocumentStatus = 'DRAFT' | 'SENT' | 'VALIDATED' | 'ACCEPTED' | 'REJECTED' | 'PAID' | 'CANCELLED'
+export type BillingDocumentStatus = 'DRAFT' | 'SENT' | 'VALIDATED' | 'ACCEPTED' | 'REJECTED' | 'PAID' | 'PARTIALLY_PAID' | 'OVERDUE' | 'CREDIT_NOTE' | 'CANCELLED'
 export type BillingDiscountType = 'PERCENT' | 'AMOUNT'
 
 export interface BillingLineDto {
@@ -961,6 +961,8 @@ export interface BillingDocumentDto {
   parentQuoteNumber: string | null
   type: BillingDocumentType
   number: string
+  title?: string | null
+  updatedAt?: string | null
   issueDate: string
   status: BillingDocumentStatus
   vatRate: number
@@ -968,6 +970,7 @@ export interface BillingDocumentDto {
   discountType: BillingDiscountType
   totalHt: number
   totalTtc: number
+  paidAmount?: number
   notes: string | null
   sentToClientAt: string | null
   sendCount: number
@@ -987,6 +990,7 @@ export interface BillingDocumentDto {
 
 export interface PublicBillingDto {
   number: string
+  title?: string | null
   type: BillingDocumentType
   status: BillingDocumentStatus
   issueDate: string

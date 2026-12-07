@@ -190,6 +190,9 @@ export function Dashboard() {
               </>
             ) : (
               <>
+                {user.role === 'RESPONSIBLE_SOC' && (
+                  <QuickLink id="Dashboard.devisFactures" descriptionId="Dashboard.devisFactures.description" to="/devis-factures" title="Devis & Factures" description="Créer et suivre les devis, factures et paiements" />
+                )}
                 <QuickLink id="Dashboard.notes.de.frais.2" descriptionId="Dashboard.gerer.les.remboursements.et.depenses.2" to="/notes-frais" title={tr('Dashboard.notes.de.frais')} description={tr('Dashboard.gerer.les.remboursements.et.depenses')} />
                 <QuickLink id="Dashboard.clients" descriptionId="Dashboard.gerer.le.portefeuille.clients" to="/clients" title={tr('Dashboard.clients')} description={tr('Dashboard.gerer.le.portefeuille.clients')} />
                 <QuickLink id="Dashboard.missions" descriptionId="Dashboard.suivre.les.missions.en.cours" to="/missions" title={tr('Dashboard.missions')} description={tr('Dashboard.suivre.les.missions.en.cours')} />

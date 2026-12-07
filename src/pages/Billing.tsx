@@ -84,11 +84,13 @@ export function Billing() {
       : (generateMonths ?? [])[0]?.period ?? generateMonth
   const selectedMonthInfo = (generateMonths ?? []).find((m) => m.period === selectedGenerateMonth)
 
-  const filtered = (data ?? []).filter((d) => {
-    if (missionFilter && String(d.projectId ?? '') !== missionFilter) return false
-    if (dateFilter && !d.issueDate.startsWith(dateFilter)) return false
-    return true
-  })
+  const filtered = (data ?? [])
+    .filter((d) => {
+      if (missionFilter && String(d.projectId ?? '') !== missionFilter) return false
+      if (dateFilter && !d.issueDate.startsWith(dateFilter)) return false
+      return true
+    })
+    .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
 
   const dashboard = useMemo(() => {
     const docs = data ?? []
@@ -178,7 +180,10 @@ export function Billing() {
   const [switchToResult, setSwitchToResult] = useState(true)
   // Document à ouvrir après fermeture d'une popup de résultat (facture générée / duplication).
   const [pendingOpen, setPendingOpen] = useState<BillingDocumentDto | null>(null)
-  const locked = viewing?.frozen === true
+  const locked = viewing?.frozen === true || viewing?.status === 'CANCELLED'
+  const paidTarget = viewing ? Math.abs(viewing.totalTtc ?? 0) : 0
+  const isPaidTotally = viewing?.status === 'PAID'
+    || (paidTarget > 0 && (viewing?.paidAmount ?? 0) >= paidTarget)
 
   // Ferme d'abord le devis puis ouvre le document cible dans une nouvelle popup.
   useEffect(() => {
@@ -193,6 +198,14 @@ export function Billing() {
     setMissionMode('LIST')
     setFormLines([{ description: '', quantity: '1', unitPrice: '0' }])
     setFormError(null)
+  }
+
+  function openNewDocument() {
+    setPendingOpen(null)
+    setResult(null)
+    setSwitchToResult(true)
+    resetForm()
+    setModalOpen(true)
   }
 
   /** Flag d'une colonne : null si toutes les lignes sont vides, X si au moins une est invalide. */
@@ -243,6 +256,7 @@ export function Billing() {
         clientId: missionMode === 'FREE' ? Number(form.clientId) : selectedMission?.project?.clientId ?? null,
         missionLabel: missionMode === 'FREE' ? form.missionLabel.trim() : null,
         type: form.type,
+        parentQuoteId: null,
         status: form.status,
         vatRate: normalizeVatRate(form.vatRate, socVatRate(selectedSoc)),
         discount: Number(form.discount) || 0,
@@ -415,6 +429,7 @@ export function Billing() {
       const created = await billingApi.create({
         socId,
         projectId: doc.projectId,
+        activityId: doc.activityId,
         consultantId: doc.consultantId,
         clientId: doc.clientId,
         missionLabel: doc.missionLabel,
@@ -452,10 +467,56 @@ export function Billing() {
   async function handleDuplicate(doc: BillingDocumentDto) {
     try {
       const copy = await billingApi.duplicate(doc.id)
-      setData((prev) => (prev ? [copy, ...prev] : [copy]))
+      setData((prev) => (prev
+        ? [copy, ...prev.map((item) => (item.id === doc.id && doc.type === 'INVOICE'
+            ? { ...item, status: 'CANCELLED' as BillingDocumentStatus }
+            : item))]
+        : [copy]))
       // Ferme le document courant puis ouvre la copie (nouveau numéro).
       setViewing(null)
       setPendingOpen(copy)
+    } catch (err) {
+      void dialog.error(err instanceof ApiError ? err.message : tr('common.unexpectedError'))
+    }
+  }
+
+  async function handleCancelInvoice(doc: BillingDocumentDto) {
+    let reason: string | null = null
+    while (reason === null || !reason.trim()) {
+      reason = await dialog.prompt('Motif de l’annulation de la facture :', '', {
+        multiline: true,
+        variant: 'question',
+        title: 'Annuler la facture',
+        okLabel: 'Annuler la facture',
+        cancelLabel: 'Retour',
+        danger: true,
+      })
+      if (reason === null) return
+      if (!reason.trim()) {
+        await dialog.error('Le motif d’annulation est obligatoire.')
+      }
+    }
+    try {
+      const updated = await billingApi.cancel(doc.id, reason.trim())
+      setData((prev) => (prev ? prev.map((item) => (item.id === updated.id ? updated : item)) : [updated]))
+      setViewing(updated)
+    } catch (err) {
+      void dialog.error(err instanceof ApiError ? err.message : tr('common.unexpectedError'))
+    }
+  }
+
+  async function handleRecordPayment(doc: BillingDocumentDto) {
+    const input = await dialog.prompt('Montant encaissé :', '', { variant: 'question' })
+    if (input === null) return
+    const amount = Number(input.replace(',', '.'))
+    if (!Number.isFinite(amount) || amount <= 0) {
+      void dialog.error('Montant invalide')
+      return
+    }
+    try {
+      const updated = await billingApi.recordPayment(doc.id, amount)
+      setData((prev) => (prev ? prev.map((item) => (item.id === updated.id ? updated : item)) : [updated]))
+      setViewing(updated)
     } catch (err) {
       void dialog.error(err instanceof ApiError ? err.message : tr('common.unexpectedError'))
     }
@@ -509,7 +570,7 @@ export function Billing() {
               <IconButton icon="save" variant="primary" label="Générer les factures du mois sélectionné" id="Billing.generateMonthly" onClick={handleGenerateMonthly} />
             )}
             {canEdit && (
-              <IconButton icon="add" variant="new" label="Nouveau" id="Billing.new" onClick={() => { resetForm(); setModalOpen(true) }} />
+              <IconButton icon="add" variant="new" label="Nouveau" id="Billing.new" onClick={openNewDocument} />
             )}
           </div>
         }
@@ -577,8 +638,12 @@ export function Billing() {
               label: '',
               render: (d) => canEdit ? (
                 <div className="flex items-center gap-1">
-                  <IconButton icon="send" variant="primary" label="Envoyer par email" id={`Billing.row.${d.id}.send`} disabled={d.frozen} onClick={(e) => { e.stopPropagation(); openSend(d) }} />
-                  <IconButton icon="delete" variant="danger" label="Supprimer" id={`Billing.row.${d.id}.delete`} onClick={(e) => { e.stopPropagation(); handleDelete(d) }} />
+                  {d.status !== 'CANCELLED' && (
+                    <IconButton icon="send" variant="primary" label="Envoyer par email" id={`Billing.row.${d.id}.send`} disabled={d.frozen} onClick={(e) => { e.stopPropagation(); openSend(d) }} />
+                  )}
+                  {!d.frozen && (
+                    <IconButton icon="delete" variant="danger" label="Supprimer" id={`Billing.row.${d.id}.delete`} onClick={(e) => { e.stopPropagation(); handleDelete(d) }} />
+                  )}
                 </div>
               ) : null,
             },
@@ -891,7 +956,7 @@ export function Billing() {
         </form>
       </Modal>
 
-      <Modal open={!!viewing} onClose={() => setViewing(null)} title={viewing ? [`${viewing.type === "QUOTE" ? "Devis" : "Facture"} - ${viewing.number}`, viewing.projectName, viewing.clientName, viewing.location].filter(Boolean).join(' - ') : "Document"} size="2xl">
+      <Modal open={!!viewing} onClose={() => setViewing(null)} title={viewing ? viewing.title ?? [`${viewing.type === "QUOTE" ? "Devis" : "Facture"} - ${viewing.number}`, viewing.projectName, viewing.clientName, viewing.location].filter(Boolean).join(' - ') : "Document"} size="2xl">
         {viewing && (
           <div className="space-y-3">
             {viewError && <p id="Billing.viewError" className="text-red-600 text-sm">{viewError}</p>}
@@ -940,9 +1005,11 @@ export function Billing() {
                 />
               </Field>
             </div>
-            {viewing.status === 'REJECTED' && viewing.rejectionComment && (
+            {(viewing.status === 'REJECTED' || viewing.status === 'CANCELLED') && viewing.rejectionComment && (
               <div id="Billing.view.rejection" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-                <p id="Billing.view.rejection.title" className="font-medium">Motif du rejet</p>
+                <p id="Billing.view.rejection.title" className="font-medium">
+                  {viewing.status === 'CANCELLED' ? 'Motif de l’annulation' : 'Motif du rejet'}
+                </p>
                 <p id="Billing.view.rejection.comment">{viewing.rejectionComment}</p>
               </div>
             )}
@@ -1115,29 +1182,58 @@ export function Billing() {
                 )}
                 {viewing.type === 'INVOICE' && viewing.parentQuoteId != null && (
                   <Button type="button" id="Billing.view.openQuote" variant="neutral" onClick={() => void openLinked(viewing.parentQuoteId as number)}>
-                    Voir le devis
+                    Voir le devis parent
                   </Button>
                 )}
                 {viewing.duplicatedFromId != null && (
                   <Button type="button" id="Billing.view.openMother" variant="neutral" onClick={() => void openLinked(viewing.duplicatedFromId as number)}>
-                    {viewing.type === 'INVOICE' ? 'Voir la facture mère' : "Voir le devis d'origine"}
+                    {viewing.type === 'INVOICE'
+                      ? viewing.status === 'CREDIT_NOTE' ? 'Voir la facture annulée parente' : 'Voir la facture mère'
+                      : "Voir le devis d'origine"}
                   </Button>
                 )}
                 {viewing.duplicatedToId != null && (
                   <Button type="button" id="Billing.view.openDuplicate" variant="neutral" onClick={() => void openLinked(viewing.duplicatedToId as number)}>
-                    {viewing.type === 'INVOICE' ? 'Voir la facture dupliquée' : 'Voir la copie'}
+                    {viewing.type === 'INVOICE'
+                      ? viewing.status === 'CANCELLED' ? "Voir l'avoir" : 'Voir la facture dupliquée'
+                      : 'Voir la copie'}
                   </Button>
                 )}
                 {viewing.type === 'QUOTE' && canEdit && viewing.status === 'VALIDATED' && viewing.generatedInvoiceId == null && (
-                  <Button type="button" id="Billing.view.convert" onClick={() => handleConvertToInvoice(viewing)}>Générer facture</Button>
+                  <Button type="button" id="Billing.view.convert" onClick={() => handleConvertToInvoice(viewing)}>Créer une facture</Button>
+                )}
+                {viewing.type === 'INVOICE' && canEdit && viewing.sentToClientAt != null
+                  && viewing.status !== 'CANCELLED' && (
+                  <Button
+                    type="button"
+                    id="Billing.view.payment"
+                    variant="green"
+                    disabled={isPaidTotally}
+                    onClick={() => void handleRecordPayment(viewing)}
+                  >
+                    Encaisser
+                  </Button>
+                )}
+                {viewing.type === 'INVOICE' && canEdit && viewing.sentToClientAt != null
+                  && viewing.status !== 'PAID' && viewing.status !== 'CANCELLED'
+                  && viewing.status !== 'CREDIT_NOTE' && (
+                  <Button type="button" id="Billing.view.cancelInvoice" variant="danger" onClick={() => void handleCancelInvoice(viewing)}>
+                    Annuler la facture
+                  </Button>
                 )}
               </div>
               <div className="flex flex-wrap gap-2 ml-auto">
-                <IconButton icon="send" variant="primary" label="Envoyer par email" id="Billing.view.send" disabled={locked} onClick={() => openSend(viewing)} />
-                {canEdit && (
+                {viewing.status !== 'CANCELLED' && (
+                  <IconButton icon="send" variant="primary" label="Envoyer par email" id="Billing.view.send" disabled={locked} onClick={() => openSend(viewing)} />
+                )}
+                {canEdit && viewing.type === 'QUOTE' && (
                   <IconButton icon="copy" variant="neutral" label="Dupliquer" id="Billing.view.duplicate" onClick={() => void handleDuplicate(viewing)} />
                 )}
-                {canEdit && viewing.type === 'QUOTE' && viewing.generatedInvoiceId == null && (
+                {canEdit && viewing.type === 'INVOICE' && viewing.status === 'CANCELLED'
+                  && viewing.duplicatedToId == null && (
+                  <IconButton icon="copy" variant="neutral" label="Avoir" id="Billing.view.duplicate" onClick={() => void handleDuplicate(viewing)} />
+                )}
+                {canEdit && viewing.type === 'QUOTE' && viewing.generatedInvoiceId == null && !locked && (
                   <IconButton icon="delete" variant="danger" label="Supprimer" id="Billing.view.delete" onClick={() => handleDelete(viewing)} />
                 )}
                 <IconButton icon="cancel" variant="neutral" label="Annuler" id="Billing.view.cancel" onClick={() => setViewing(null)} />
@@ -1179,7 +1275,7 @@ export function Billing() {
       <Modal
         open={!!result}
         onClose={() => setResult(null)}
-        title={result?.kind === 'invoice' ? 'Facture générée' : 'Document dupliqué'}
+        title={result?.kind === 'invoice' ? 'Facture créée' : 'Document dupliqué'}
         titleId="Billing.result.title"
         size="md"
       >
@@ -1187,7 +1283,7 @@ export function Billing() {
           <div className="space-y-4">
             <p id="Billing.result.message" className="text-sm text-gray-700">
               {result.kind === 'invoice'
-                ? `La facture ${result.doc.number} a été générée.`
+                ? `La facture ${result.doc.number} a été créée depuis le devis.`
                 : `Le document ${result.doc.number} a été dupliqué.`}
             </p>
             <label id="Billing.result.switch.wrapper" className="flex items-center gap-2 text-sm text-gray-700">
@@ -1198,7 +1294,7 @@ export function Billing() {
                 onChange={(e) => setSwitchToResult(e.target.checked)}
               />
               {result.kind === 'invoice'
-                ? 'Basculer vers la facture générée'
+                ? 'Basculer vers la nouvelle facture'
                 : 'Basculer vers le document dupliqué'}
             </label>
             <div className="flex justify-end gap-2">

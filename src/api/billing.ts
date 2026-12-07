@@ -28,6 +28,9 @@ export const billingApi = {
     api.post<BillingDocumentDto>(`/billing/${id}/send`, payload ?? {}),
   sendHistory: (id: number) => api.get<BillingSendHistoryDto[]>(`/billing/${id}/sends`),
   duplicate: (id: number) => api.post<BillingDocumentDto>(`/billing/${id}/duplicate`, {}),
+  cancel: (id: number, reason: string) => api.post<BillingDocumentDto>(`/billing/${id}/cancel`, { reason }),
+  recordPayment: (id: number, amount: number) =>
+    api.post<BillingDocumentDto>(`/billing/${id}/payments`, { amount }),
   generateMonths: (socId?: number | null) => {
     const params = new URLSearchParams()
     if (socId != null) params.set('socId', String(socId))

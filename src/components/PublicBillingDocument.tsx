@@ -142,14 +142,16 @@ export function PublicBillingDocument({
     )
   }
 
-  const closed = data.status === 'PAID' || data.status === 'CANCELLED'
+  const closed = ['PAID', 'CANCELLED', 'CREDIT_NOTE', 'PARTIALLY_PAID', 'OVERDUE'].includes(data.status)
+  const isCreditNote = data.status === 'CREDIT_NOTE'
+  const displayAmount = (value: number) => (isCreditNote ? Math.abs(value) : value)
   const canValidate = !closed && data.status !== 'VALIDATED' && data.status !== 'REJECTED'
   const canReject = !closed && data.status !== 'REJECTED' && data.status !== 'VALIDATED'
 
   return (
     <div className="mx-auto max-w-3xl p-6">
       <PageHeader
-        title={`${kind === 'QUOTE' ? 'Devis' : 'Facture'} ${data.number}`}
+        title={data.title ?? `${data.status === 'CREDIT_NOTE' ? 'Avoir' : kind === 'QUOTE' ? 'Devis' : 'Facture'} ${data.number}`}
         titleId={`${idPrefix}.documentTitle`}
         subtitle={data.clientName ?? undefined}
       />
@@ -190,7 +192,7 @@ export function PublicBillingDocument({
                 <td id={`${idPrefix}.line.${index}.description`} className="py-2">{line.description}</td>
                 <td id={`${idPrefix}.line.${index}.quantity`} className="py-2 text-right">{line.quantity}</td>
                 <td id={`${idPrefix}.line.${index}.unitPrice`} className="py-2 text-right">{formatMoney(line.unitPrice, data.currency)}</td>
-                <td id={`${idPrefix}.line.${index}.amount`} className="py-2 text-right">{formatMoney(line.amount, data.currency)}</td>
+                <td id={`${idPrefix}.line.${index}.amount`} className="py-2 text-right">{formatMoney(displayAmount(line.amount), data.currency)}</td>
               </tr>
             ))}
           </tbody>
@@ -199,13 +201,13 @@ export function PublicBillingDocument({
         <div className="mt-4 flex flex-col items-end gap-1 text-sm text-gray-700">
           {data.discount > 0 && (
             <span id={`${idPrefix}.discount`}>
-              Remise : {data.discountType === 'AMOUNT' ? formatMoney(data.discount, data.currency) : `${data.discount} %`}
+              Remise : {data.discountType === 'AMOUNT' ? formatMoney(displayAmount(data.discount), data.currency) : `${data.discount} %`}
             </span>
           )}
-          <span id={`${idPrefix}.totalHt`}>Total HT : {formatMoney(data.totalHt, data.currency)}</span>
+          <span id={`${idPrefix}.totalHt`}>Total HT : {formatMoney(displayAmount(data.totalHt), data.currency)}</span>
           <span id={`${idPrefix}.vatRate`}>TVA : {data.vatRate} %</span>
           <span id={`${idPrefix}.totalTtc`} className="text-lg font-semibold text-gray-900">
-            Total TTC : {formatMoney(data.totalTtc, data.currency)}
+            Total TTC : {formatMoney(displayAmount(data.totalTtc), data.currency)}
           </span>
         </div>
 
@@ -223,12 +225,16 @@ export function PublicBillingDocument({
         )}
         {kind === 'INVOICE' && data.publicTokenExpiresAt && (
           <p id={`${idPrefix}.accessUntil`} className="mt-3 text-sm text-gray-600">
-            Facture accessible jusqu'au {formatDate(data.publicTokenExpiresAt)}.
+            {data.status === 'CREDIT_NOTE' ? 'Avoir' : 'Facture'} accessible jusqu'au {formatDate(data.publicTokenExpiresAt)}.
           </p>
         )}
-        {data.status === 'REJECTED' && (
+        {(data.status === 'REJECTED' || data.status === 'CANCELLED') && (
           <div id={`${idPrefix}.rejectedNotice`} className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-            <p>{kind === 'QUOTE' ? 'Devis rejeté.' : 'Facture rejetée.'}</p>
+            <p>
+              {data.status === 'CANCELLED'
+                ? kind === 'QUOTE' ? 'Devis annulé.' : 'Facture annulée.'
+                : kind === 'QUOTE' ? 'Devis rejeté.' : 'Facture rejetée.'}
+            </p>
             {data.rejectionComment && (
               <p id={`${idPrefix}.rejectionComment`} className="mt-1">
                 Motif : {data.rejectionComment}
@@ -304,6 +310,12 @@ export function PublicBillingDocument({
                   maxLength={6}
                   autoFocus
                   onChange={(event) => setCode(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      if (!submittingCode) void submitCode()
+                    }
+                  }}
                 />
               </Field>
               <p id={`${idPrefix}.verify.countdown`} className="text-xs text-gray-500">
@@ -319,7 +331,7 @@ export function PublicBillingDocument({
               <Button
                 id={`${idPrefix}.verify.send`}
                 variant="primary"
-                disabled={sendingCode}
+                disabled={sendingCode || (pendingAction === 'reject' && comment.trim() === '')}
                 onClick={() => void sendCode()}
               >
                 Envoyer
@@ -338,7 +350,8 @@ export function PublicBillingDocument({
                 <Button
                   id={`${idPrefix}.verify.submit`}
                   variant="primary"
-                  disabled={submittingCode}
+                  disabled={submittingCode || code.trim() === ''
+                    || (pendingAction === 'reject' && comment.trim() === '')}
                   onClick={() => void submitCode()}
                 >
                   Soumettre le code

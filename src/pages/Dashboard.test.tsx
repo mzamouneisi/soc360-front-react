@@ -77,6 +77,20 @@ describe('Dashboard', () => {
     )
   })
 
+  it('affiche le raccourci Devis & Factures pour le responsable SOC', async () => {
+    userMock.value = { ...baseUser, role: 'RESPONSIBLE_SOC' } as UserDto
+    overviewMock.mockResolvedValue({ ...overview, role: 'RESPONSIBLE_SOC' })
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByRole('link', { name: /Créer et suivre les devis, factures et paiements/ }))
+      .toHaveAttribute('href', '/devis-factures')
+  })
+
   it('affiche les raccourcis consultant Mes Activités, CRA et Indisponibilités', async () => {
     userMock.value = baseUser
     overviewMock.mockResolvedValue(overview)

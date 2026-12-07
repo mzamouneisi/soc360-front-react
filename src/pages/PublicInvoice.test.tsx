@@ -72,6 +72,28 @@ describe('PublicInvoice', () => {
     expect(document.getElementById('PublicInvoice.accessUntil')).toHaveTextContent('10/12/2026')
   })
 
+  it('affiche le titre complet d’un avoir et sa date d’accessibilité', async () => {
+    getMock.mockResolvedValue({
+      ...invoice,
+      status: 'CREDIT_NOTE',
+      title: 'Avoir - AV-1 - Client Test - Mission Test - Lyon / Facture Annulée F-2026-001',
+      totalHt: -100,
+      totalTtc: -120,
+      lines: [{ id: 1, description: 'Prestation', quantity: 1, unitPrice: 100, amount: -100 }],
+    })
+
+    renderPage()
+
+    await waitFor(() => expect(document.getElementById('PublicInvoice.status')).not.toBeNull())
+    expect(document.getElementById('PublicInvoice.documentTitle')).toHaveTextContent(
+      'Avoir - AV-1 - Client Test - Mission Test - Lyon / Facture Annulée F-2026-001',
+    )
+    expect(document.getElementById('PublicInvoice.accessUntil')).toHaveTextContent('Avoir accessible')
+    expect(document.getElementById('PublicInvoice.totalHt')).toHaveTextContent('100,00')
+    expect(document.getElementById('PublicInvoice.totalTtc')).toHaveTextContent('120,00')
+    expect(document.getElementById('PublicInvoice.line.0.amount')).toHaveTextContent('100,00')
+  })
+
   it('ne propose pas le paiement (pas de système de paiement)', async () => {
     getMock.mockResolvedValue(invoice)
 
@@ -94,10 +116,12 @@ describe('PublicInvoice', () => {
 
     await waitFor(() => expect(requestCodeMock).toHaveBeenCalledWith('tok'))
     await waitFor(() => expect(document.getElementById('PublicInvoice.verify.code')).not.toBeNull())
-    fireEvent.change(document.getElementById('PublicInvoice.verify.code') as HTMLInputElement, {
-      target: { value: '123456' },
-    })
-    fireEvent.click(document.getElementById('PublicInvoice.verify.submit') as HTMLElement)
+    const codeInput = document.getElementById('PublicInvoice.verify.code') as HTMLInputElement
+    const submitCode = document.getElementById('PublicInvoice.verify.submit') as HTMLButtonElement
+    expect(submitCode.disabled).toBe(true)
+    fireEvent.change(codeInput, { target: { value: '123456' } })
+    expect(submitCode.disabled).toBe(false)
+    fireEvent.keyDown(codeInput, { key: 'Enter' })
 
     await waitFor(() => expect(validateMock).toHaveBeenCalledWith('tok', '123456'))
     await waitFor(() => expect(document.getElementById('PublicInvoice.status')).toHaveTextContent('Validée'))
@@ -107,16 +131,23 @@ describe('PublicInvoice', () => {
   it('rejette la facture avec commentaire et code', async () => {
     getMock.mockResolvedValue(invoice)
     requestCodeMock.mockResolvedValue({ expiresAt: '2026-12-03T00:00:00Z', resendAfterSeconds: 60 })
-    rejectMock.mockResolvedValue({ ...invoice, status: 'REJECTED', rejectionComment: 'Litige' })
+    rejectMock.mockResolvedValue({ ...invoice, status: 'CANCELLED', rejectionComment: 'Litige' })
 
     renderPage()
 
     await waitFor(() => expect(document.getElementById('PublicInvoice.reject')).not.toBeNull())
     fireEvent.click(document.getElementById('PublicInvoice.reject') as HTMLElement)
+    const sendCode = document.getElementById('PublicInvoice.verify.send') as HTMLButtonElement
+    expect(sendCode.disabled).toBe(true)
+    fireEvent.change(document.getElementById('PublicInvoice.verify.comment') as HTMLTextAreaElement, {
+      target: { value: '   ' },
+    })
+    expect(sendCode.disabled).toBe(true)
     fireEvent.change(document.getElementById('PublicInvoice.verify.comment') as HTMLTextAreaElement, {
       target: { value: 'Litige' },
     })
-    fireEvent.click(document.getElementById('PublicInvoice.verify.send') as HTMLElement)
+    expect(sendCode.disabled).toBe(false)
+    fireEvent.click(sendCode)
 
     await waitFor(() => expect(requestCodeMock).toHaveBeenCalledWith('tok'))
     await waitFor(() => expect(document.getElementById('PublicInvoice.verify.code')).not.toBeNull())
@@ -126,7 +157,7 @@ describe('PublicInvoice', () => {
     fireEvent.click(document.getElementById('PublicInvoice.verify.submit') as HTMLElement)
 
     await waitFor(() => expect(rejectMock).toHaveBeenCalledWith('tok', 'Litige', '654321'))
-    await waitFor(() => expect(document.getElementById('PublicInvoice.status')).toHaveTextContent('Rejeté'))
+    await waitFor(() => expect(document.getElementById('PublicInvoice.status')).toHaveTextContent('Annulée'))
     expect(document.getElementById('PublicInvoice.rejectionComment')).toHaveTextContent('Litige')
   })
 })
