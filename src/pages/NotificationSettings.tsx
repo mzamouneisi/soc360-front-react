@@ -20,6 +20,7 @@ import type {
   NotificationConfigStatus,
   NotificationContext,
   NotificationExecutionDto,
+  NotificationConfigHistoryDto,
   NotificationRecipientAudience,
   NotificationRecurrence,
   NotificationScheduleType,
@@ -84,6 +85,7 @@ export function NotificationSettings() {
   const { user } = useAuth()
   const { selectedSocId } = useSoc()
   const isAdmin = user?.role === 'ADMIN'
+  const isResponsible = user?.role === 'RESPONSIBLE_SOC'
   const [adminSocs, setAdminSocs] = useState<SocDto[]>([])
   const [adminSocId, setAdminSocId] = useState<number | null>(null)
   const socId = isAdmin ? adminSocId : selectedSocId ?? user?.socId ?? null
@@ -130,6 +132,9 @@ export function NotificationSettings() {
   const [historyConfig, setHistoryConfig] = useState<NotificationConfigDto | null>(null)
   const [history, setHistory] = useState<NotificationExecutionDto[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
+  const [actionsOpen, setActionsOpen] = useState(false)
+  const [actions, setActions] = useState<NotificationConfigHistoryDto[]>([])
+  const [actionsLoading, setActionsLoading] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [recipientMode, setRecipientModeState] = useState<'AUDIENCE' | 'SPECIFIC' | 'COMPANIES'>('AUDIENCE')
   const [includeNonEmployeesSpecific, setIncludeNonEmployeesSpecific] = useState(false)
@@ -208,7 +213,15 @@ export function NotificationSettings() {
     setOpen(true)
   }
 
-  function openEdit(config: NotificationConfigDto) {
+  function needsAdminConfirmation(config: NotificationConfigDto) {
+    return isResponsible && user?.username != null && config.createdBy !== user.username
+  }
+
+  async function openEdit(config: NotificationConfigDto) {
+    if (needsAdminConfirmation(config)
+        && !(await dialog.confirm(t('NotificationSettings.adminEditConfirm')))) {
+      return
+    }
     setForm({
       id: config.id,
       socId: config.socId,
@@ -321,6 +334,10 @@ export function NotificationSettings() {
   async function toggleStatus(config: NotificationConfigDto) {
     setActionError(null)
     const next: NotificationConfigStatus = config.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE'
+    if (needsAdminConfirmation(config)
+        && !(await dialog.confirm(t('NotificationSettings.adminStatusConfirm')))) {
+      return
+    }
     try {
       await notificationConfigsApi.setStatus(config.id, next)
       reload()
@@ -345,7 +362,10 @@ export function NotificationSettings() {
   }
 
   async function remove(config: NotificationConfigDto) {
-    if (!(await dialog.confirm(t('NotificationSettings.deleteConfirm')))) {
+    const message = needsAdminConfirmation(config)
+      ? t('NotificationSettings.adminDeleteConfirm')
+      : t('NotificationSettings.deleteConfirm')
+    if (!(await dialog.confirm(message))) {
       return
     }
     setActionError(null)
@@ -355,6 +375,18 @@ export function NotificationSettings() {
       dialog.success(t('NotificationSettings.deleted'))
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : t('NotificationSettings.sendFailed'))
+    }
+  }
+
+  async function openActionsHistory() {
+    setActionsOpen(true)
+    setActionsLoading(true)
+    try {
+      setActions(await notificationConfigsApi.history(socId))
+    } catch {
+      setActions([])
+    } finally {
+      setActionsLoading(false)
     }
   }
 
@@ -396,7 +428,14 @@ export function NotificationSettings() {
         title={t('NotificationSettings.title')}
         titleId="NotificationSettings.title"
         subtitle={t('NotificationSettings.subtitle')}
-        actions={<RefreshButton onClick={reload} />}
+        actions={(
+          <div className="flex flex-wrap items-center gap-2">
+            <Button id="NotificationSettings.actionsHistory" variant="neutral" onClick={() => void openActionsHistory()}>
+              {t('NotificationSettings.actionsHistory')}
+            </Button>
+            <RefreshButton onClick={reload} />
+          </div>
+        )}
       />
 
       {isAdmin && (
@@ -449,7 +488,9 @@ export function NotificationSettings() {
               label: t('NotificationSettings.schedule'),
               render: (row) => (
                 <span id={`NotificationSettings.row.${row.id}.schedule`}>
-                  {row.scheduleType === 'RECURRING' ? `${row.recurrence} — ` : ''}
+                  {row.scheduleType === 'RECURRING'
+                    ? `${t('NotificationSettings.recurring')} — ${t(`NotificationSettings.${row.recurrence.toLowerCase()}`)} — `
+                    : `${t('NotificationSettings.once')} — `}
                   {formatDateTime(row.nextRunAt)}
                 </span>
               ),
@@ -458,6 +499,22 @@ export function NotificationSettings() {
               key: 'NotificationSettings.recipients',
               label: t('NotificationSettings.recipients'),
               render: (row) => <span id={`NotificationSettings.row.${row.id}.recipients`}>{recipientLabel(row)}</span>,
+            },
+            {
+              key: 'NotificationSettings.email',
+              label: t('NotificationSettings.email'),
+              render: (row) => (
+                <span id={`NotificationSettings.row.${row.id}.email`}>
+                  {row.channelEmail ? t('common.yes') : t('common.no')}
+                </span>
+              ),
+            },
+            {
+              key: 'NotificationSettings.updatedAt',
+              label: t('NotificationSettings.updatedAt'),
+              render: (row) => (
+                <span id={`NotificationSettings.row.${row.id}.updatedAt`}>{formatDateTime(row.updatedAt)}</span>
+              ),
             },
             {
               key: 'NotificationSettings.actions',
@@ -469,7 +526,7 @@ export function NotificationSettings() {
                     variant="primary"
                     onClick={(e) => {
                       e.stopPropagation()
-                      openEdit(row)
+                      void openEdit(row)
                     }}
                   >
                     {t('common.edit')}
@@ -520,7 +577,7 @@ export function NotificationSettings() {
           ]}
           rows={configs ?? []}
           rowKey={(row) => row.id}
-          onRowClick={openEdit}
+          onRowClick={(row) => void openEdit(row)}
           empty={<p id="NotificationSettings.empty" className="text-gray-500">{t('NotificationSettings.empty')}</p>}
         />
       )}
@@ -946,6 +1003,72 @@ export function NotificationSettings() {
               </Card>
             ))}
           </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={actionsOpen}
+        onClose={() => setActionsOpen(false)}
+        title={t('NotificationSettings.actionsHistory')}
+        titleId="NotificationSettings.actionsHistory.title"
+        size="xl"
+        footer={
+          <Button id="NotificationSettings.actionsHistory.close" variant="neutral" onClick={() => setActionsOpen(false)}>
+            {t('common.close')}
+          </Button>
+        }
+      >
+        {actionsLoading ? (
+          <LoadingBlock />
+        ) : actions.length === 0 ? (
+          <p id="NotificationSettings.actionsHistory.empty" className="text-gray-500">
+            {t('NotificationSettings.noActions')}
+          </p>
+        ) : (
+          <Table
+            rowKey={(row) => row.id}
+            rows={actions}
+            columns={[
+              {
+                key: 'NotificationSettings.actionDate',
+                label: t('NotificationSettings.actionDate'),
+                render: (row) => <span id={`NotificationSettings.action.${row.id}.date`}>{formatDateTime(row.createdAt)}</span>,
+              },
+              {
+                key: 'NotificationSettings.action',
+                label: t('NotificationSettings.action'),
+                render: (row) => (
+                  <span id={`NotificationSettings.action.${row.id}.action`}>
+                    {t(`NotificationSettings.action.${row.action}`)}
+                  </span>
+                ),
+              },
+              {
+                key: 'NotificationSettings.actionConfig',
+                label: t('NotificationSettings.actionConfig'),
+                render: (row) => <span id={`NotificationSettings.action.${row.id}.config`}>{row.configName}</span>,
+              },
+              {
+                key: 'NotificationSettings.actionActor',
+                label: t('NotificationSettings.actionActor'),
+                render: (row) => <span id={`NotificationSettings.action.${row.id}.actor`}>{row.actorUsername ?? '—'}</span>,
+              },
+              {
+                key: 'NotificationSettings.actionOwner',
+                label: t('NotificationSettings.actionOwner'),
+                render: (row) => <span id={`NotificationSettings.action.${row.id}.owner`}>{row.ownerUsername ?? '—'}</span>,
+              },
+              {
+                key: 'NotificationSettings.actionAdministrative',
+                label: '',
+                render: (row) => row.administrative ? (
+                  <Badge id={`NotificationSettings.action.${row.id}.administrative`} kind="warning">
+                    {t('NotificationSettings.actionAdministrative')}
+                  </Badge>
+                ) : null,
+              },
+            ]}
+          />
         )}
       </Modal>
     </div>

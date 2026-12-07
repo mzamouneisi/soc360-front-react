@@ -4,13 +4,16 @@ import { NotificationSettings } from './NotificationSettings'
 import { dialog } from '../components/dialog'
 import type { NotificationConfigDto } from '../api/types'
 
-const { listMock, collaboratorsMock, saveMock, socsMock, userMock, runMock } = vi.hoisted(() => ({
+const { listMock, collaboratorsMock, saveMock, socsMock, userMock, runMock, setStatusMock, removeMock, historyMock } = vi.hoisted(() => ({
   listMock: vi.fn(),
   collaboratorsMock: vi.fn(),
   saveMock: vi.fn().mockResolvedValue({}),
   socsMock: vi.fn().mockResolvedValue([]),
   userMock: { value: { id: 1, role: 'RESPONSIBLE_SOC', socId: 5 } as Record<string, unknown> },
   runMock: vi.fn(),
+  setStatusMock: vi.fn(),
+  removeMock: vi.fn(),
+  historyMock: vi.fn().mockResolvedValue([]),
 }))
 
 vi.mock('../auth/AuthContext', () => ({
@@ -29,10 +32,11 @@ vi.mock('../api/notificationConfigs', () => ({
   notificationConfigsApi: {
     list: listMock,
     save: saveMock,
-    setStatus: vi.fn(),
+    setStatus: setStatusMock,
     run: runMock,
-    remove: vi.fn(),
+    remove: removeMock,
     executionsByConfig: vi.fn(),
+    history: historyMock,
   },
 }))
 
@@ -87,7 +91,7 @@ const collaborators = [
 afterEach(() => {
   vi.clearAllMocks()
   socsMock.mockResolvedValue([])
-  userMock.value = { id: 1, role: 'RESPONSIBLE_SOC', socId: 5 }
+  userMock.value = { id: 1, role: 'RESPONSIBLE_SOC', socId: 5, username: 'resp' }
 })
 
 function openCreate() {
@@ -131,6 +135,48 @@ describe('NotificationSettings', () => {
     await waitFor(() => expect(runMock).toHaveBeenCalledWith(1))
     expect(vi.mocked(dialog.success)).toHaveBeenCalledWith('NotificationSettings.runSuccess')
     expect(vi.mocked(dialog.success)).not.toHaveBeenCalledWith('NotificationSettings.saved')
+  })
+
+  it('demande une confirmation avant d’éditer la configuration d’un manager', async () => {
+    listMock.mockResolvedValue([config])
+    collaboratorsMock.mockResolvedValue([])
+    userMock.value = { id: 9, role: 'RESPONSIBLE_SOC', socId: 5, username: 'autre' }
+    vi.mocked(dialog.confirm).mockResolvedValueOnce(false)
+
+    render(<NotificationSettings />)
+
+    await screen.findByText('Rappel CRA mensuel')
+    fireEvent.click(document.getElementById('table.row.1') as HTMLElement)
+
+    await waitFor(() => expect(vi.mocked(dialog.confirm)).toHaveBeenCalledWith(
+      'NotificationSettings.adminEditConfirm',
+    ))
+    expect(document.getElementById('NotificationSettings.form')).not.toBeInTheDocument()
+  })
+
+  it('affiche l’historique des actions de configuration', async () => {
+    listMock.mockResolvedValue([])
+    collaboratorsMock.mockResolvedValue([])
+    historyMock.mockResolvedValue([{
+      id: 4,
+      configId: 1,
+      socId: 5,
+      configName: 'Rappel CRA mensuel',
+      action: 'UPDATED',
+      actorId: 9,
+      actorUsername: 'autre',
+      ownerUsername: 'resp',
+      administrative: true,
+      details: null,
+      createdAt: '2026-12-07T10:00:00Z',
+    }])
+
+    render(<NotificationSettings />)
+    fireEvent.click(document.getElementById('NotificationSettings.actionsHistory') as HTMLElement)
+
+    await waitFor(() => expect(historyMock).toHaveBeenCalledWith(5))
+    expect(document.getElementById('NotificationSettings.action.4.config')).toHaveTextContent('Rappel CRA mensuel')
+    expect(document.getElementById('NotificationSettings.action.4.administrative')).not.toBeNull()
   })
 
   it('affiche l’email du collaborateur au survol dans la sélection manuelle', async () => {

@@ -1296,6 +1296,20 @@ export interface NotificationDeliveryDto {
   sentAt: string | null
 }
 
+export interface NotificationConfigHistoryDto {
+  id: number
+  configId: number | null
+  socId: number | null
+  configName: string
+  action: string
+  actorId: number | null
+  actorUsername: string | null
+  ownerUsername: string | null
+  administrative: boolean
+  details: string | null
+  createdAt: string
+}
+
 export interface NotificationExecutionDto {
   id: number
   configId: number | null

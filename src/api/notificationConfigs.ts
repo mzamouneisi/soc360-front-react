@@ -4,6 +4,7 @@ import type {
   NotificationConfigRequest,
   NotificationConfigStatus,
   NotificationExecutionDto,
+  NotificationConfigHistoryDto,
 } from './types'
 
 export const notificationConfigsApi = {
@@ -19,4 +20,6 @@ export const notificationConfigsApi = {
     api.get<NotificationExecutionDto[]>('/notification-configs/executions', { socId }),
   executionsByConfig: (id: number) =>
     api.get<NotificationExecutionDto[]>(`/notification-configs/${id}/executions`),
+  history: (socId?: number | null) =>
+    api.get<NotificationConfigHistoryDto[]>('/notification-configs/history', { socId }),
 }
