@@ -143,7 +143,7 @@ export function MainLayout() {
   if (!user) return null
 
   const isAdmin = user.role === 'ADMIN'
-  const _LAST_COMMIT_ = '2026_12_07_16_36_54'
+  const _LAST_COMMIT_ = '2026_12_08_18_20_28'
 
   const sections: NavSection[] = [
     {
@@ -182,7 +182,7 @@ export function MainLayout() {
       id: 'nav.group.finance',
       title: t('nav.group.finance'),
       items: [
-        { to: '/facturation', id: 'nav.billing', label: t('nav.billing'), icon: ICONS.billing, roles: ['RESPONSIBLE_SOC'] },
+        { to: '/facturation', id: 'nav.billing', label: t('nav.billing'), icon: ICONS.billing, roles: ['RESPONSIBLE_SOC', 'ADMIN'] },
         { to: '/devis-factures', id: 'nav.quotesInvoices', label: 'Devis & Factures', icon: ICONS.billing, roles: ['RESPONSIBLE_SOC'] },
         { to: '/fiches-paie', id: 'nav.payslips', label: t('nav.payslips'), icon: ICONS.payslips },
       ],

@@ -1,5 +1,5 @@
 import { tr } from '../i18n/translate'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { socsApi } from '../api/socs'
 import { projectsApi } from '../api/projects'
@@ -7,8 +7,9 @@ import { crasApi } from '../api/cras'
 import { subscriptionBillingApi } from '../api/subscriptionBilling'
 import { ApiError } from '../api/client'
 import { useAsync } from '../lib/useAsync'
+import { formatExpiryInput, isCardNumberValid } from '../lib/cardValidation'
 import { useDynamicTranslate } from '../lib/useDynamicTranslate'
-import { Card, InlineButton, RefreshButton, Select, Spinner } from '../components/ui'
+import { Button, Card, InlineButton, Input, RefreshButton, Select, Spinner } from '../components/ui'
 import { Badge, ErrorBlock, LoadingBlock, PageHeader, Pagination } from '../components/data'
 import { dialog } from '../components/dialog'
 import {
@@ -44,7 +45,17 @@ export function Facturation() {
     [socId],
   )
 
-  const { data: paymentConfig } = useAsync(() => subscriptionBillingApi.paymentOptions(), [])
+  const { data: paymentConfig, reload: reloadPaymentConfig } = useAsync(() => subscriptionBillingApi.paymentOptions(), [])
+  const { data: companyCards, reload: reloadCards } = useAsync(
+    () => (socId ? subscriptionBillingApi.cards(socId) : Promise.resolve([])),
+    [socId],
+  )
+  const [cardForm, setCardForm] = useState({ holder: '', number: '', expiry: '', cvc: '' })
+  const [savingCard, setSavingCard] = useState(false)
+  const [cardError, setCardError] = useState<string | null>(null)
+  const [editingCardId, setEditingCardId] = useState<number | null>(null)
+  const [togglingPayment, setTogglingPayment] = useState(false)
+  const [deletingSimulated, setDeletingSimulated] = useState(false)
   const { data: overlaps, reload: reloadOverlaps } = useAsync(
     () => (socId ? subscriptionBillingApi.overlaps(socId) : Promise.resolve(null)),
     [socId],
@@ -59,6 +70,28 @@ export function Facturation() {
     () => (socId ? crasApi.findByMonth(year, month, socId) : Promise.resolve([])),
     [socId, year, month],
   )
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const stripeStatus = params.get('stripe')
+    if (!stripeStatus) return
+    window.history.replaceState({}, '', window.location.pathname)
+    if (stripeStatus === 'success') {
+      void dialog.success(tr('Facturation.stripe.succes'))
+    } else if (stripeStatus === 'cancel') {
+      void dialog.info(tr('Facturation.stripe.annule'))
+    }
+    reload()
+  }, [reload])
+
+  useEffect(() => {
+    setCardForm((current) => ({
+      ...current,
+      holder: current.holder || companyCards?.find((card) => card.defaultCard)?.holder
+        || companyCards?.[0]?.holder
+        || [user?.firstName, user?.lastName].filter(Boolean).join(' '),
+    }))
+  }, [companyCards, user?.firstName, user?.lastName])
 
   useEffect(() => {
     if (!socId || !overlaps?.hasOverlaps || overlapPrompted.current === socId) {
@@ -98,6 +131,120 @@ export function Facturation() {
     paymentsSafePage * paymentsPageSize + paymentsPageSize,
   )
 
+  async function deleteSimulatedPayments() {
+    if (!socId) return
+    if (!(await dialog.confirm(tr('Facturation.paiements.simules.confirm')))) return
+    setDeletingSimulated(true)
+    try {
+      await subscriptionBillingApi.deleteSimulatedPayments(socId)
+      setPaymentsPage(0)
+      reload()
+      void dialog.success(tr('Facturation.paiements.simules.supprimes'))
+    } catch (err) {
+      void dialog.error(err instanceof ApiError ? err.message : tr('common.unexpectedError'))
+    } finally {
+      setDeletingSimulated(false)
+    }
+  }
+
+  async function toggleRealPayment() {
+    if (!paymentConfig) return
+    setTogglingPayment(true)
+    try {
+      const enabled = !paymentConfig.realPaymentEnabled
+      await subscriptionBillingApi.setRealPaymentEnabled(enabled)
+      reloadPaymentConfig()
+      void dialog.success(enabled
+        ? tr('Facturation.paiement.reel.actif')
+        : tr('Facturation.paiement.reel.inactif'))
+    } catch (err) {
+      void dialog.error(err instanceof ApiError ? err.message : tr('Facturation.paiement.reel.erreur'))
+    } finally {
+      setTogglingPayment(false)
+    }
+  }
+
+  async function makeDefaultCard(id: number) {
+    if (!socId) return
+    try {
+      await subscriptionBillingApi.setDefaultCard(socId, id)
+      reloadCards()
+    } catch (err) {
+      void dialog.error(err instanceof ApiError ? err.message : tr('common.unexpectedError'))
+    }
+  }
+
+  async function toggleCardActive(id: number, active: boolean) {
+    if (!socId) return
+    try {
+      await subscriptionBillingApi.setCardActive(socId, id, !active)
+      reloadCards()
+    } catch (err) {
+      void dialog.error(err instanceof ApiError ? err.message : tr('common.unexpectedError'))
+    }
+  }
+
+  function startEditCard(card: { id: number; holder: string; expiryMonth: number; expiryYear: number }) {
+    setEditingCardId(card.id)
+    setCardForm({
+      holder: card.holder,
+      number: '',
+      expiry: `${card.expiryMonth}/${card.expiryYear}`,
+      cvc: '',
+    })
+    setCardError(null)
+  }
+
+  function cancelEditCard() {
+    setEditingCardId(null)
+    setCardForm({ holder: '', number: '', expiry: '', cvc: '' })
+    setCardError(null)
+  }
+
+  async function saveCard(event: FormEvent) {
+    event.preventDefault()
+    if (!socId) return
+    const [monthValue, yearValue] = cardForm.expiry.split('/')
+    const expiryMonth = Number(monthValue)
+    const expiryYear = Number(yearValue)
+    const now = new Date()
+    const expiryInPast = Number.isInteger(expiryYear) && Number.isInteger(expiryMonth)
+      && (expiryYear < now.getFullYear()
+        || (expiryYear === now.getFullYear() && expiryMonth < now.getMonth() + 1))
+    if (!cardForm.holder.trim()
+        || !isCardNumberValid(cardForm.number)
+        || !Number.isInteger(expiryMonth) || expiryMonth < 1 || expiryMonth > 12
+        || !Number.isInteger(expiryYear) || String(expiryYear).length !== 4
+        || expiryInPast || !/^\d{3,4}$/.test(cardForm.cvc.trim())) {
+      setCardError(tr('Facturation.carte.invalide'))
+      return
+    }
+    setSavingCard(true)
+    setCardError(null)
+    try {
+      const payload = {
+        holder: cardForm.holder.trim(),
+        number: cardForm.number.trim(),
+        expiryMonth,
+        expiryYear,
+        cvc: cardForm.cvc.trim(),
+      }
+      if (editingCardId != null) {
+        await subscriptionBillingApi.updateCard(socId, editingCardId, payload)
+      } else {
+        await subscriptionBillingApi.addCard(socId, payload)
+      }
+      setEditingCardId(null)
+      setCardForm((current) => ({ ...current, number: '', cvc: '' }))
+      reloadCards()
+      void dialog.success(tr('Facturation.carte.enregistree'))
+    } catch (err) {
+      setCardError(err instanceof ApiError ? err.message : tr('Facturation.carte.invalide'))
+    } finally {
+      setSavingCard(false)
+    }
+  }
+
   async function handlePay(method: PaymentMethod) {
     if (!socId) return
     const monthKey = new Date().toISOString().slice(0, 7)
@@ -117,6 +264,11 @@ export function Facturation() {
     }
     setPaying(method)
     try {
+      if (method === 'CARD' && paymentConfig?.realPaymentEnabled) {
+        const session = await subscriptionBillingApi.stripeCheckout(months, socId)
+        window.location.assign(session.url)
+        return
+      }
       const result = await subscriptionBillingApi.pay(months, method, socId, confirmReplace)
       reload()
       void dialog.success(`${tr('Facturation.paiement.reussi')} ${result.invoiceNumber}`)
@@ -212,6 +364,26 @@ export function Facturation() {
         </Card>
       )}
 
+      {user?.username === 'admin' && paymentConfig && (
+        <Card id="Facturation.paiement.reel.card" className="mb-4 p-4">
+          <div id="Facturation.paiement.reel.bloc" className="flex flex-wrap items-center gap-3">
+            <span id="Facturation.paiement.reel" className="text-sm font-medium text-gray-700">
+              {tr('Facturation.paiement.reel')}
+            </span>
+            <Button
+              id="Facturation.paiement.reel.toggle"
+              variant={paymentConfig.realPaymentEnabled ? 'danger' : 'primary'}
+              disabled={togglingPayment}
+              onClick={() => void toggleRealPayment()}
+            >
+              {togglingPayment ? <Spinner /> : tr(paymentConfig.realPaymentEnabled
+                ? 'Facturation.paiement.reel.desactiver'
+                : 'Facturation.paiement.reel.activer')}
+            </Button>
+          </div>
+        </Card>
+      )}
+
       {detailError && <ErrorBlock id="Facturation.detailError" message={detailError} />}
       {detailLoading && <LoadingBlock />}
 
@@ -258,6 +430,124 @@ export function Facturation() {
             </Card>
           </div>
 
+          <Card id="Facturation.card.companyCard" className="mt-6 p-5">
+            <h3 id="Facturation.carte.titre" className="text-lg font-semibold text-gray-900">
+              {tr('Facturation.carte.titre')}
+            </h3>
+            {(companyCards ?? []).length === 0 ? (
+              <p id="Facturation.carte.aucune" className="mt-2 text-sm text-amber-700">
+                {tr('Facturation.carte.aucune')}
+              </p>
+            ) : (
+              <ul className="mt-3 divide-y divide-gray-100">
+                {(companyCards ?? []).map((card) => {
+                  const activeCount = (companyCards ?? []).filter((item) => item.active).length
+                  return (
+                    <li id={`Facturation.carte.${card.id}`} key={card.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                      <span id={`Facturation.carte.${card.id}.masquee`} className="text-sm text-gray-700">
+                        {card.brand} •••• {card.last4} — {card.holder} — {card.expiryMonth}/{card.expiryYear}
+                        {card.defaultCard && (
+                          <span id={`Facturation.carte.${card.id}.defaut`} className="ml-2 rounded-full bg-brand-50 px-2 py-0.5 text-xs text-brand-700">
+                            {tr('Facturation.cartes.parDefaut')}
+                          </span>
+                        )}
+                        <span id={`Facturation.carte.${card.id}.statut`} className={`ml-2 text-xs ${card.active ? 'text-green-700' : 'text-gray-400'}`}>
+                          {card.active ? tr('Facturation.cartes.active') : tr('Facturation.cartes.inactive')}
+                        </span>
+                      </span>
+                      <span className="flex flex-wrap gap-2">
+                        <InlineButton
+                          id={`Facturation.carte.${card.id}.edit`}
+                          onClick={() => startEditCard(card)}
+                        >
+                          {tr('common.edit')}
+                        </InlineButton>
+                        {!card.defaultCard && card.active && (
+                          <InlineButton id={`Facturation.carte.${card.id}.setDefault`} onClick={() => void makeDefaultCard(card.id)}>
+                            {tr('Facturation.cartes.definirDefaut')}
+                          </InlineButton>
+                        )}
+                        <InlineButton
+                          id={`Facturation.carte.${card.id}.toggle`}
+                          variant={card.active ? 'disable' : 'ok'}
+                          disabled={card.active && activeCount <= 1}
+                          onClick={() => void toggleCardActive(card.id, card.active)}
+                        >
+                          {card.active ? tr('Facturation.cartes.desactiver') : tr('Facturation.cartes.activer')}
+                        </InlineButton>
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+            <form id="Facturation.carte.form" className="mt-3 space-y-3" onSubmit={(event) => void saveCard(event)}>
+              <h4 id="Facturation.carte.form.titre" className="text-sm font-semibold text-gray-800">
+                {editingCardId != null ? tr('Facturation.cartes.modifier') : tr('Facturation.carte.titre')}
+              </h4>
+              {editingCardId != null && (
+                <p id="Facturation.carte.form.renseignerNumero" className="text-xs text-amber-700">
+                  {tr('Facturation.cartes.renseignerNumero')}
+                </p>
+              )}
+              {cardError && <p id="Facturation.carte.error" className="text-sm text-red-600">{cardError}</p>}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label id="Facturation.carte.titulaire.label" className="block text-sm font-medium text-gray-700">
+                  {tr('Facturation.carte.titulaire')}
+                  <Input
+                    id="Facturation.carte.titulaire.input"
+                    value={cardForm.holder}
+                    onChange={(event) => setCardForm({ ...cardForm, holder: event.target.value })}
+                  />
+                </label>
+                <label id="Facturation.carte.numero.label" className="block text-sm font-medium text-gray-700">
+                  {tr('Facturation.carte.numero')}
+                  <Input
+                    id="Facturation.carte.numero.input"
+                    inputMode="numeric"
+                    maxLength={19}
+                    value={cardForm.number}
+                    onChange={(event) => setCardForm({ ...cardForm, number: event.target.value })}
+                  />
+                </label>
+                <label id="Facturation.carte.expiration.label" className="block text-sm font-medium text-gray-700">
+                  {tr('Facturation.carte.expiration')}
+                  <Input
+                    id="Facturation.carte.expiration.input"
+                    placeholder="MM/AAAA"
+                    maxLength={7}
+                    value={cardForm.expiry}
+                    onChange={(event) => setCardForm({
+                      ...cardForm,
+                      expiry: formatExpiryInput(event.target.value, cardForm.expiry),
+                    })}
+                  />
+                </label>
+                <label id="Facturation.carte.cvc.label" className="block text-sm font-medium text-gray-700">
+                  {tr('Facturation.carte.cvc')}
+                  <Input
+                    id="Facturation.carte.cvc.input"
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={cardForm.cvc}
+                    onChange={(event) => setCardForm({ ...cardForm, cvc: event.target.value })}
+                  />
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button id="Facturation.carte.enregistrer" type="submit" disabled={savingCard}>
+                  {savingCard ? <Spinner /> : (editingCardId != null ? tr('common.save') : tr('Facturation.carte.enregistrer'))}
+                </Button>
+                {editingCardId != null && (
+                  <Button id="Facturation.carte.annulerModification" type="button" variant="neutral" onClick={cancelEditCard}>
+                    {tr('Facturation.cartes.annulerModification')}
+                  </Button>
+                )}
+              </div>
+            </form>
+          </Card>
+
           <Card id="Facturation.payCard" className="mt-6 p-5">
             <h3 id="Facturation.payer" className="text-lg font-semibold text-gray-900">{tr('Facturation.payer')}</h3>
             <div className="mt-3 flex flex-wrap items-end gap-3">
@@ -273,7 +563,7 @@ export function Facturation() {
               <InlineButton
                 id="Facturation.payer.cb"
                 variant="primary"
-                disabled={!paymentConfig?.cardEnabled || paying !== null}
+                disabled={!paymentConfig?.cardEnabled || !paymentConfig?.billingEnabled || (!paymentConfig?.realPaymentEnabled && !(companyCards ?? []).some((card) => card.active)) || paying !== null}
                 onClick={() => void handlePay('CARD')}
               >
                 {paying === 'CARD' ? <Spinner /> : tr('Facturation.par.cb')}
@@ -281,12 +571,17 @@ export function Facturation() {
               <InlineButton
                 id="Facturation.payer.paypal"
                 variant="soft"
-                disabled={!paymentConfig?.paypalEnabled || paying !== null}
+                disabled={!paymentConfig?.paypalEnabled || !paymentConfig?.billingEnabled || paying !== null}
                 onClick={() => void handlePay('PAYPAL')}
               >
                 {paying === 'PAYPAL' ? <Spinner /> : tr('Facturation.par.paypal')}
               </InlineButton>
             </div>
+            {paymentConfig && !paymentConfig.billingEnabled && (
+              <p id="Facturation.paiement.desactive" className="mt-2 text-sm text-amber-700">
+                {tr('Facturation.paiement.desactive')}
+              </p>
+            )}
             {paymentConfig && !paymentConfig.cardEnabled && !paymentConfig.paypalEnabled && (
               <p id="Facturation.moyens.paiement.desactives" className="mt-2 text-sm text-red-600">
                 {tr('Facturation.moyens.paiement.desactives')}
@@ -332,14 +627,29 @@ export function Facturation() {
             </Card>
 
             <Card id="Facturation.card.payments" className="p-5">
-              <h3 className="text-lg font-semibold text-gray-900" id="Facturation.paiements">{tr('Facturation.paiements')}</h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-lg font-semibold text-gray-900" id="Facturation.paiements">{tr('Facturation.paiements')}</h3>
+                {user?.role === 'RESPONSIBLE_SOC' && (
+                  <Button
+                    id="Facturation.paiements.simules.supprimer"
+                    variant="danger"
+                    disabled={deletingSimulated}
+                    onClick={() => void deleteSimulatedPayments()}
+                  >
+                    {deletingSimulated ? <Spinner /> : tr('Facturation.paiements.simules.supprimer')}
+                  </Button>
+                )}
+              </div>
               <div className="mt-4 divide-y divide-gray-100">
                 {visiblePayments.map((p) => (
                   <div id={`Facturation.payment.${p.id}`} key={p.id} className="flex items-center justify-between py-3">
                     <div>
                       <p id={`Facturation.payment.${p.id}.amount`} className="font-medium text-gray-900">{formatMoney(p.amount)}</p>
                       <p id={`Facturation.payment.${p.id}.details`} className="text-xs text-gray-500">
-                        {formatDate(p.paymentDate)} · {p.method}
+                        {formatDate(p.paymentDate)} · {p.method} ·{' '}
+                        <span id={`Facturation.payment.${p.id}.type`}>
+                          {p.simulated ? tr('Facturation.paiement.simule') : tr('Facturation.paiement.reel.label')}
+                        </span>
                       </p>
                     </div>
                     <div className="flex items-center gap-2">

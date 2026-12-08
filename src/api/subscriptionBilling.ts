@@ -15,6 +15,35 @@ export const subscriptionBillingApi = {
     api.put<PaymentConfigDto>('/subscription-billing/config', request),
   configHistory: () =>
     api.get<PaymentConfigHistoryDto[]>('/subscription-billing/config/history'),
+  stripeCheckout: (months: number, socId?: number | null) => {
+    const params = new URLSearchParams({ months: String(months) })
+    if (socId != null) params.set('socId', String(socId))
+    return api.post<{ id: string; url: string }>(`/subscription-billing/stripe/checkout?${params.toString()}`, {})
+  },
+  setRealPaymentEnabled: (enabled: boolean) =>
+    api.post<PaymentConfigDto>(`/subscription-billing/config/real-payment?enabled=${enabled}`, {}),
+  deleteSimulatedPayments: (socId?: number | null) =>
+    api.delete<{ deleted: number }>(
+      `/subscription-billing/payments/simulated${socId != null ? `?socId=${socId}` : ''}`),
+  card: (socId?: number | null) =>
+    api.get<import('./types').SocPaymentCardDto | null>('/subscription-billing/card', { socId }),
+  cards: (socId?: number | null) =>
+    api.get<import('./types').SocPaymentCardDto[]>('/subscription-billing/cards', { socId }),
+  addCard: (socId: number | null | undefined, request: import('./types').SocPaymentCardRequest) =>
+    api.post<import('./types').SocPaymentCardDto>(
+      `/subscription-billing/cards${socId != null ? `?socId=${socId}` : ''}`, request),
+  updateCard: (socId: number | null | undefined, id: number, request: import('./types').SocPaymentCardRequest) =>
+    api.put<import('./types').SocPaymentCardDto>(
+      `/subscription-billing/cards/${id}${socId != null ? `?socId=${socId}` : ''}`, request),
+  setDefaultCard: (socId: number | null | undefined, id: number) =>
+    api.post<import('./types').SocPaymentCardDto>(
+      `/subscription-billing/cards/${id}/default${socId != null ? `?socId=${socId}` : ''}`, {}),
+  setCardActive: (socId: number | null | undefined, id: number, active: boolean) =>
+    api.post<import('./types').SocPaymentCardDto>(
+      `/subscription-billing/cards/${id}/active?active=${active}${socId != null ? `&socId=${socId}` : ''}`, {}),
+  saveCard: (socId: number | null | undefined, request: import('./types').SocPaymentCardRequest) =>
+    api.put<import('./types').SocPaymentCardDto>(
+      `/subscription-billing/card${socId != null ? `?socId=${socId}` : ''}`, request),
   overlaps: (socId?: number | null) =>
     api.get<import('./types').OverlapInfoDto>('/subscription-billing/overlaps', { socId }),
   resolveOverlaps: (socId?: number | null) =>

@@ -200,6 +200,7 @@ export interface PaymentDto {
   periodMonths?: number | null
   invoiceNumber?: string | null
   invoiceSentAt?: string | null
+  simulated: boolean
 }
 
 export interface PaymentConfigDto {
@@ -220,6 +221,7 @@ export interface PaymentConfigDto {
   bankSheetUrl: string | null
   trialEnabled: boolean
   billingEnabled: boolean
+  realPaymentEnabled: boolean
   currency: string
   monthlyPrice: number
   updatedAt: string
@@ -245,9 +247,31 @@ export interface PaymentConfigRequest {
   monthlyPrice: number
 }
 
+export interface SocPaymentCardDto {
+  id: number
+  holder: string
+  brand: string
+  last4: string
+  expiryMonth: number
+  expiryYear: number
+  active: boolean
+  defaultCard: boolean
+  updatedAt: string
+}
+
+export interface SocPaymentCardRequest {
+  holder: string
+  number: string
+  expiryMonth: number
+  expiryYear: number
+  cvc: string
+}
+
 export interface PaymentOptionsDto {
   cardEnabled: boolean
   paypalEnabled: boolean
+  billingEnabled: boolean
+  realPaymentEnabled: boolean
   currency: string
 }
 

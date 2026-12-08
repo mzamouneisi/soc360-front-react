@@ -6,6 +6,7 @@ import { PublicOnlyRoute } from './auth/PublicOnlyRoute'
 import { PasswordGuard } from './auth/PasswordGuard'
 import { NotConsultantRoute } from './auth/NotConsultantRoute'
 import { ResponsibleSocRoute } from './auth/ResponsibleSocRoute'
+import { FinanceRoute } from './auth/FinanceRoute'
 import { MainLayout } from './layout/MainLayout'
 import { Dashboard } from './pages/Dashboard'
 import { Login } from './pages/Login'
@@ -169,9 +170,9 @@ const router = createBrowserRouter(
             {
               path: '/facturation',
               element: (
-                <ResponsibleSocRoute>
+                <FinanceRoute>
                   <Facturation />
-                </ResponsibleSocRoute>
+                </FinanceRoute>
               ),
             },
             {
