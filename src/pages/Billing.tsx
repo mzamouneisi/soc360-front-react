@@ -93,12 +93,12 @@ export function Billing() {
     .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
 
   const dashboard = useMemo(() => {
-    const docs = data ?? []
-    const total = (arr: BillingDocumentDto[]) => arr.reduce((sum, d) => sum + (d.totalTtc ?? 0), 0)
-    const quotes = docs.filter((d) => d.type === 'QUOTE')
-    const invoices = docs.filter((d) => d.type === 'INVOICE')
-    const paid = invoices.filter((d) => d.status === 'PAID')
-    const pending = invoices.filter((d) => d.status === 'DRAFT' || d.status === 'SENT')
+    const docs = (data ?? []).filter((d): d is BillingDocumentDto => Boolean(d))
+    const total = (arr: BillingDocumentDto[]) => arr.reduce((sum, d) => sum + (d?.totalTtc ?? 0), 0)
+    const quotes = docs.filter((d) => d?.type === 'QUOTE')
+    const invoices = docs.filter((d) => d?.type === 'INVOICE')
+    const paid = invoices.filter((d) => d?.status === 'PAID')
+    const pending = invoices.filter((d) => d?.status === 'DRAFT' || d?.status === 'SENT')
     return {
       quoteCount: quotes.length,
       quoteTotal: total(quotes),

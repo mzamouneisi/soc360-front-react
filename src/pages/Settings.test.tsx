@@ -68,6 +68,8 @@ vi.mock('../api/socs', () => ({
     updateCurrency: updateCurrencyMock,
     updateBillingDurations: updateBillingDurationsMock,
     uploadLogo: uploadLogoMock,
+    removeLogo: vi.fn().mockResolvedValue({ id: 5, name: 'Soc Test', hasLogo: false }),
+    logoUrl: vi.fn().mockResolvedValue('blob:logo'),
   },
 }))
 
