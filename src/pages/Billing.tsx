@@ -86,8 +86,9 @@ export function Billing() {
 
   const filtered = (data ?? [])
     .filter((d) => {
+      if (!d) return false
       if (missionFilter && String(d.projectId ?? '') !== missionFilter) return false
-      if (dateFilter && !d.issueDate.startsWith(dateFilter)) return false
+      if (dateFilter && !d.issueDate?.startsWith(dateFilter)) return false
       return true
     })
     .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
@@ -112,7 +113,9 @@ export function Billing() {
   }, [data])
 
   const revenue = useMemo(() => {
-    const invoices = (data ?? []).filter((d) => d.type === 'INVOICE' && d.issueDate)
+    const invoices = (data ?? [])
+      .filter((d): d is BillingDocumentDto => Boolean(d))
+      .filter((d) => d?.type === 'INVOICE' && Boolean(d?.issueDate))
     const years = Array.from(new Set(invoices.map((d) => Number(d.issueDate.slice(0, 4))))).sort((a, b) => b - a)
     const monthly = Array.from({ length: 12 }, (_, index) => {
       const month = index + 1
@@ -285,7 +288,7 @@ export function Billing() {
     if (!ok) return
     try {
       await billingApi.delete(doc.id)
-      setData((prev) => (prev ? prev.filter((d) => d.id !== doc.id) : prev))
+      setData((prev) => (prev ? prev.filter((d) => d?.id !== doc.id) : prev))
       if (viewing?.id === doc.id) setViewing(null)
     } catch (err) {
       void dialog.error(err instanceof ApiError ? err.message : tr('common.unexpectedError'))
