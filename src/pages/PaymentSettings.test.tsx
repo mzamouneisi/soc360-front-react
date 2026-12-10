@@ -36,6 +36,10 @@ const config = {
   billingEnabled: true,
   currency: 'EUR',
   monthlyPrice: 49,
+  price1Month: 1,
+  price3Months: 2,
+  price6Months: 3,
+  price12Months: 4,
   updatedAt: '2026-11-05T08:00:00Z',
 }
 
@@ -54,10 +58,13 @@ describe('PaymentSettings', () => {
     const price = await screen.findByDisplayValue('49')
     expect(price).toBeInTheDocument()
     fireEvent.change(price, { target: { value: '59' } })
+    const price1 = document.getElementById('PaymentSettings.price1Month.input') as HTMLInputElement
+    fireEvent.change(price1, { target: { value: '7' } })
     fireEvent.submit(document.getElementById('PaymentSettings.form') as HTMLElement)
 
     await waitFor(() => expect(updateMock).toHaveBeenCalledWith(expect.objectContaining({
       monthlyPrice: 59,
+      price1Month: 7,
       cardEnabled: true,
       paypalEnabled: true,
     })))

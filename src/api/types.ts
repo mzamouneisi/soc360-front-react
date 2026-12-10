@@ -224,6 +224,10 @@ export interface PaymentConfigDto {
   realPaymentEnabled: boolean
   currency: string
   monthlyPrice: number
+  price1Month: number | null
+  price3Months: number | null
+  price6Months: number | null
+  price12Months: number | null
   updatedAt: string
 }
 
@@ -245,6 +249,10 @@ export interface PaymentConfigRequest {
   billingEnabled: boolean
   currency: string
   monthlyPrice: number
+  price1Month?: number | null
+  price3Months?: number | null
+  price6Months?: number | null
+  price12Months?: number | null
 }
 
 export interface SocPaymentCardDto {

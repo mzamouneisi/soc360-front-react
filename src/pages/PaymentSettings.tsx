@@ -26,6 +26,14 @@ export function PaymentSettings() {
     billingEnabled: true,
     currency: 'EUR',
     monthlyPrice: '49.00',
+    bankAccountHolder: '',
+    bankRib: '',
+    bankIban: '',
+    bankBic: '',
+    price1Month: '',
+    price3Months: '',
+    price6Months: '',
+    price12Months: '',
   })
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -46,6 +54,14 @@ export function PaymentSettings() {
       billingEnabled: config.billingEnabled,
       currency: config.currency,
       monthlyPrice: String(config.monthlyPrice),
+      bankAccountHolder: config.bankAccountHolder ?? '',
+      bankRib: config.bankRib ?? '',
+      bankIban: config.bankIban ?? '',
+      bankBic: config.bankBic ?? '',
+      price1Month: config.price1Month && config.price1Month > 0 ? String(config.price1Month) : '',
+      price3Months: config.price3Months && config.price3Months > 0 ? String(config.price3Months) : '',
+      price6Months: config.price6Months && config.price6Months > 0 ? String(config.price6Months) : '',
+      price12Months: config.price12Months && config.price12Months > 0 ? String(config.price12Months) : '',
     })
   }, [config])
 
@@ -68,6 +84,14 @@ export function PaymentSettings() {
         billingEnabled: form.billingEnabled,
         currency: form.currency.trim().toUpperCase() || 'EUR',
         monthlyPrice: Number(form.monthlyPrice) || 0,
+        bankAccountHolder: form.bankAccountHolder.trim() || null,
+        bankRib: form.bankRib.trim() || null,
+        bankIban: form.bankIban.trim() || null,
+        bankBic: form.bankBic.trim() || null,
+        price1Month: Number(form.price1Month) || 0,
+        price3Months: Number(form.price3Months) || 0,
+        price6Months: Number(form.price6Months) || 0,
+        price12Months: Number(form.price12Months) || 0,
       })
       reload()
       reloadHistory()
@@ -142,52 +166,39 @@ export function PaymentSettings() {
           <h3 id="PaymentSettings.realConfig" className="text-sm font-semibold text-gray-700">
             {tr('PaymentSettings.realConfig')}
           </h3>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 id="PaymentSettings.bankDetails" className="text-sm font-semibold text-gray-700">
-              {tr('PaymentSettings.bankDetails')}
-            </h3>
-            {config?.bankSheetUrl && (
-              <a
-                id="PaymentSettings.bankSheetOpen"
-                href={config.bankSheetUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="text-xs font-medium text-brand-600 hover:underline"
-              >
-                {tr('PaymentSettings.bankSheetOpen')}
-              </a>
-            )}
-          </div>
-          <p id="PaymentSettings.bankSheetSource" className="text-xs text-gray-500">
-            {tr('PaymentSettings.bankSheetSource')}
+          <h3 id="PaymentSettings.bankDetails" className="text-sm font-semibold text-gray-700">
+            {tr('PaymentSettings.bankDetails')}
+          </h3>
+          <p id="PaymentSettings.bankDbSource" className="text-xs text-gray-500">
+            {tr('PaymentSettings.bankDbSource')}
           </p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label={tr('PaymentSettings.bankAccountHolder')} id="PaymentSettings.bankAccountHolder">
               <Input
                 id="PaymentSettings.bankAccountHolder.input"
-                value={config?.bankAccountHolder ?? ''}
-                disabled
+                value={form.bankAccountHolder}
+                onChange={(event) => setForm({ ...form, bankAccountHolder: event.target.value })}
               />
             </Field>
             <Field label={tr('PaymentSettings.bankBic')} id="PaymentSettings.bankBic">
               <Input
                 id="PaymentSettings.bankBic.input"
-                value={config?.bankBic ?? ''}
-                disabled
+                value={form.bankBic}
+                onChange={(event) => setForm({ ...form, bankBic: event.target.value })}
               />
             </Field>
             <Field label={tr('PaymentSettings.bankRib')} id="PaymentSettings.bankRib">
               <Input
                 id="PaymentSettings.bankRib.input"
-                value={config?.bankRib ?? ''}
-                disabled
+                value={form.bankRib}
+                onChange={(event) => setForm({ ...form, bankRib: event.target.value })}
               />
             </Field>
             <Field label={tr('PaymentSettings.bankIban')} id="PaymentSettings.bankIban">
               <Input
                 id="PaymentSettings.bankIban.input"
-                value={config?.bankIban ?? ''}
-                disabled
+                value={form.bankIban}
+                onChange={(event) => setForm({ ...form, bankIban: event.target.value })}
               />
             </Field>
           </div>
@@ -270,6 +281,50 @@ export function PaymentSettings() {
                 min="0"
                 value={form.monthlyPrice}
                 onChange={(monthlyPrice) => setForm({ ...form, monthlyPrice })}
+              />
+            </Field>
+          </div>
+          <h3 id="PaymentSettings.prices" className="text-sm font-semibold text-gray-700">
+            {tr('PaymentSettings.prices')}
+          </h3>
+          <p id="PaymentSettings.priceHint" className="text-xs text-gray-500">
+            {tr('PaymentSettings.priceHint')}
+          </p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+            <Field label={tr('PaymentSettings.price1Month')} id="PaymentSettings.price1Month">
+              <PositifInput
+                id="PaymentSettings.price1Month.input"
+                step="0.01"
+                min="0"
+                value={form.price1Month}
+                onChange={(price1Month) => setForm({ ...form, price1Month })}
+              />
+            </Field>
+            <Field label={tr('PaymentSettings.price3Months')} id="PaymentSettings.price3Months">
+              <PositifInput
+                id="PaymentSettings.price3Months.input"
+                step="0.01"
+                min="0"
+                value={form.price3Months}
+                onChange={(price3Months) => setForm({ ...form, price3Months })}
+              />
+            </Field>
+            <Field label={tr('PaymentSettings.price6Months')} id="PaymentSettings.price6Months">
+              <PositifInput
+                id="PaymentSettings.price6Months.input"
+                step="0.01"
+                min="0"
+                value={form.price6Months}
+                onChange={(price6Months) => setForm({ ...form, price6Months })}
+              />
+            </Field>
+            <Field label={tr('PaymentSettings.price12Months')} id="PaymentSettings.price12Months">
+              <PositifInput
+                id="PaymentSettings.price12Months.input"
+                step="0.01"
+                min="0"
+                value={form.price12Months}
+                onChange={(price12Months) => setForm({ ...form, price12Months })}
               />
             </Field>
           </div>
