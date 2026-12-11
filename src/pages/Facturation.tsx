@@ -55,6 +55,7 @@ export function Facturation() {
   const [cardError, setCardError] = useState<string | null>(null)
   const [editingCardId, setEditingCardId] = useState<number | null>(null)
   const [togglingPayment, setTogglingPayment] = useState(false)
+  const [togglingAutoRenew, setTogglingAutoRenew] = useState(false)
   const [deletingSimulated, setDeletingSimulated] = useState(false)
   const { data: overlaps, reload: reloadOverlaps } = useAsync(
     () => (socId ? subscriptionBillingApi.overlaps(socId) : Promise.resolve(null)),
@@ -161,6 +162,19 @@ export function Facturation() {
       void dialog.error(err instanceof ApiError ? err.message : tr('Facturation.paiement.reel.erreur'))
     } finally {
       setTogglingPayment(false)
+    }
+  }
+
+  async function toggleAutoRenew(enabled: boolean) {
+    if (!socId) return
+    setTogglingAutoRenew(true)
+    try {
+      await subscriptionBillingApi.setAutoRenew(socId, enabled)
+      reload()
+    } catch (err) {
+      void dialog.error(err instanceof ApiError ? err.message : tr('common.unexpectedError'))
+    } finally {
+      setTogglingAutoRenew(false)
     }
   }
 
@@ -549,7 +563,16 @@ export function Facturation() {
           </Card>
 
           <Card id="Facturation.payCard" className="mt-6 p-5">
-            <h3 id="Facturation.payer" className="text-lg font-semibold text-gray-900">{tr('Facturation.payer')}</h3>
+            <h3 id="Facturation.abonnement.titre" className="text-lg font-semibold text-gray-900">
+              {tr('Facturation.abonnement')}
+            </h3>
+            <p id="Facturation.abonnement.actuel" className="mt-2 text-sm text-gray-700">
+              {tr('Facturation.actuel')} : {dt(subscription?.plan ?? '—')}
+              {subscription && ` ${tr('Facturation.depuis')} ${formatDate(subscription.startDate)}`}
+            </p>
+            <h4 id="Facturation.payer.changer" className="mt-4 text-sm font-semibold text-gray-800">
+              {tr('Facturation.payer.changer')} :
+            </h4>
             <div className="mt-3 flex flex-wrap items-end gap-3">
               <label id="Facturation.duree.label" className="text-sm font-medium text-gray-700">
                 <span className="mb-1 block">{tr('Facturation.duree')}</span>
@@ -576,6 +599,17 @@ export function Facturation() {
               >
                 {paying === 'PAYPAL' ? <Spinner /> : tr('Facturation.par.paypal')}
               </InlineButton>
+              <label id="Facturation.renouvellement.auto.label" className="flex items-center gap-2 pb-2 text-sm text-gray-700">
+                <input
+                  id="Facturation.renouvellement.auto"
+                  type="checkbox"
+                  className="h-4 w-4"
+                  checked={!!subscription?.autoRenew}
+                  disabled={!subscription || togglingAutoRenew}
+                  onChange={(event) => void toggleAutoRenew(event.target.checked)}
+                />
+                {tr('Facturation.renouvellement.auto')}
+              </label>
             </div>
             {paymentConfig && !paymentConfig.billingEnabled && (
               <p id="Facturation.paiement.desactive" className="mt-2 text-sm text-amber-700">

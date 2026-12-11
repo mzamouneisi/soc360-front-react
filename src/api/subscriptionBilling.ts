@@ -22,6 +22,9 @@ export const subscriptionBillingApi = {
   },
   setRealPaymentEnabled: (enabled: boolean) =>
     api.post<PaymentConfigDto>(`/subscription-billing/config/real-payment?enabled=${enabled}`, {}),
+  setAutoRenew: (socId: number | null | undefined, enabled: boolean) =>
+    api.post<{ autoRenew: boolean }>(
+      `/subscription-billing/auto-renew?enabled=${enabled}${socId != null ? `&socId=${socId}` : ''}`, {}),
   deleteSimulatedPayments: (socId?: number | null) =>
     api.delete<{ deleted: number }>(
       `/subscription-billing/payments/simulated${socId != null ? `?socId=${socId}` : ''}`),

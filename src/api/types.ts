@@ -189,6 +189,7 @@ export interface SubscriptionDto {
   trialEndDate?: string | null
   endDate?: string | null
   monthlyPrice: number
+  autoRenew?: boolean
 }
 
 export interface PaymentDto {
