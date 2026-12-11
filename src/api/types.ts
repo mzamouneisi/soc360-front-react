@@ -190,6 +190,8 @@ export interface SubscriptionDto {
   endDate?: string | null
   monthlyPrice: number
   autoRenew?: boolean
+  renewalMonths?: number | null
+  stripeSubscriptionId?: string | null
 }
 
 export interface PaymentDto {
@@ -229,6 +231,8 @@ export interface PaymentConfigDto {
   price3Months: number | null
   price6Months: number | null
   price12Months: number | null
+  testPanelEnabled: boolean
+  stripeTestInterval: string | null
   updatedAt: string
 }
 
@@ -282,6 +286,8 @@ export interface PaymentOptionsDto {
   billingEnabled: boolean
   realPaymentEnabled: boolean
   currency: string
+  testPanelEnabled: boolean
+  stripeTestInterval: string | null
 }
 
 export interface PaymentConfigHistoryDto {

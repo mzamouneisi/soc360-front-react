@@ -25,6 +25,15 @@ export const subscriptionBillingApi = {
   setAutoRenew: (socId: number | null | undefined, enabled: boolean) =>
     api.post<{ autoRenew: boolean }>(
       `/subscription-billing/auto-renew?enabled=${enabled}${socId != null ? `&socId=${socId}` : ''}`, {}),
+  setTestPanelEnabled: (enabled: boolean) =>
+    api.post<{ testPanelEnabled: boolean }>(
+      `/subscription-billing/test/panel?enabled=${enabled}`, {}),
+  setTestInterval: (interval: string) =>
+    api.post<{ stripeTestInterval: string }>(
+      `/subscription-billing/test/interval?interval=${encodeURIComponent(interval)}`, {}),
+  simulateRenewal: (socId?: number | null) =>
+    api.post<SubscriptionPaymentResultDto>(
+      `/subscription-billing/test/renewal${socId != null ? `?socId=${socId}` : ''}`, {}),
   deleteSimulatedPayments: (socId?: number | null) =>
     api.delete<{ deleted: number }>(
       `/subscription-billing/payments/simulated${socId != null ? `?socId=${socId}` : ''}`),

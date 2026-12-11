@@ -34,6 +34,7 @@ export function Facturation() {
   const [paying, setPaying] = useState<PaymentMethod | null>(null)
   const [paymentsPage, setPaymentsPage] = useState(0)
   const overlapPrompted = useRef<number | null>(null)
+  const autoRefreshRef = useRef<number | null>(null)
 
   const { data: socs } = useAsync(() => (isAdmin ? socsApi.findAll() : Promise.resolve([])), [isAdmin])
   const [selectedSoc, setSelectedSoc] = useState<number | null>(user?.socId ?? null)
@@ -56,6 +57,9 @@ export function Facturation() {
   const [editingCardId, setEditingCardId] = useState<number | null>(null)
   const [togglingPayment, setTogglingPayment] = useState(false)
   const [togglingAutoRenew, setTogglingAutoRenew] = useState(false)
+  const [savingTestInterval, setSavingTestInterval] = useState(false)
+  const [simulatingRenewal, setSimulatingRenewal] = useState(false)
+  const [autoRefreshing, setAutoRefreshing] = useState(false)
   const [deletingSimulated, setDeletingSimulated] = useState(false)
   const { data: overlaps, reload: reloadOverlaps } = useAsync(
     () => (socId ? subscriptionBillingApi.overlaps(socId) : Promise.resolve(null)),
@@ -115,6 +119,10 @@ export function Facturation() {
     })()
   }, [socId, overlaps, reload, reloadOverlaps])
 
+  useEffect(() => () => {
+    if (autoRefreshRef.current != null) window.clearInterval(autoRefreshRef.current)
+  }, [])
+
   if (!user) return null
 
   const activeProjects = (projects ?? []).filter((p) => p.active)
@@ -165,16 +173,67 @@ export function Facturation() {
     }
   }
 
+  function stopAutoRefresh() {
+    if (autoRefreshRef.current != null) {
+      window.clearInterval(autoRefreshRef.current)
+      autoRefreshRef.current = null
+    }
+    setAutoRefreshing(false)
+  }
+
+  function startAutoRefresh() {
+    if (autoRefreshRef.current != null) window.clearInterval(autoRefreshRef.current)
+    autoRefreshRef.current = window.setInterval(() => reload(), 60000)
+    setAutoRefreshing(true)
+  }
+
   async function toggleAutoRenew(enabled: boolean) {
     if (!socId) return
     setTogglingAutoRenew(true)
     try {
       await subscriptionBillingApi.setAutoRenew(socId, enabled)
+      if (!enabled) stopAutoRefresh()
       reload()
     } catch (err) {
       void dialog.error(err instanceof ApiError ? err.message : tr('common.unexpectedError'))
     } finally {
       setTogglingAutoRenew(false)
+    }
+  }
+
+  async function changeTestInterval(interval: string) {
+    setSavingTestInterval(true)
+    try {
+      await subscriptionBillingApi.setTestInterval(interval)
+      reloadPaymentConfig()
+    } catch (err) {
+      void dialog.error(err instanceof ApiError ? err.message : tr('common.unexpectedError'))
+    } finally {
+      setSavingTestInterval(false)
+    }
+  }
+
+  async function simulateRenewal() {
+    if (!socId) return
+    setSimulatingRenewal(true)
+    try {
+      const result = await subscriptionBillingApi.simulateRenewal(socId)
+      reload()
+      startAutoRefresh()
+      void dialog.success(`${tr('Facturation.testPanel.simulated')} ${result.invoiceNumber}`)
+    } catch (err) {
+      void dialog.error(err instanceof ApiError ? err.message : tr('common.unexpectedError'))
+    } finally {
+      setSimulatingRenewal(false)
+    }
+  }
+
+  async function disableTestPanel() {
+    try {
+      await subscriptionBillingApi.setTestPanelEnabled(false)
+      reloadPaymentConfig()
+    } catch (err) {
+      void dialog.error(err instanceof ApiError ? err.message : tr('common.unexpectedError'))
     }
   }
 
@@ -563,64 +622,138 @@ export function Facturation() {
           </Card>
 
           <Card id="Facturation.payCard" className="mt-6 p-5">
-            <h3 id="Facturation.abonnement.titre" className="text-lg font-semibold text-gray-900">
-              {tr('Facturation.abonnement')}
-            </h3>
-            <p id="Facturation.abonnement.actuel" className="mt-2 text-sm text-gray-700">
-              {tr('Facturation.actuel')} : {dt(subscription?.plan ?? '—')}
-              {subscription && ` ${tr('Facturation.depuis')} ${formatDate(subscription.startDate)}`}
-            </p>
-            <h4 id="Facturation.payer.changer" className="mt-4 text-sm font-semibold text-gray-800">
-              {tr('Facturation.payer.changer')} :
-            </h4>
-            <div className="mt-3 flex flex-wrap items-end gap-3">
-              <label id="Facturation.duree.label" className="text-sm font-medium text-gray-700">
-                <span className="mb-1 block">{tr('Facturation.duree')}</span>
-                <Select id="Facturation.duree" className="w-40" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
-                  <option id="Facturation.duree.1" value={1}>{tr('Facturation.mois1')}</option>
-                  <option id="Facturation.duree.3" value={3}>{tr('Facturation.mois3')}</option>
-                  <option id="Facturation.duree.6" value={6}>{tr('Facturation.mois6')}</option>
-                  <option id="Facturation.duree.12" value={12}>{tr('Facturation.mois12')}</option>
-                </Select>
-              </label>
-              <InlineButton
-                id="Facturation.payer.cb"
-                variant="primary"
-                disabled={!paymentConfig?.cardEnabled || !paymentConfig?.billingEnabled || (!paymentConfig?.realPaymentEnabled && !(companyCards ?? []).some((card) => card.active)) || paying !== null}
-                onClick={() => void handlePay('CARD')}
-              >
-                {paying === 'CARD' ? <Spinner /> : tr('Facturation.par.cb')}
-              </InlineButton>
-              <InlineButton
-                id="Facturation.payer.paypal"
-                variant="soft"
-                disabled={!paymentConfig?.paypalEnabled || !paymentConfig?.billingEnabled || paying !== null}
-                onClick={() => void handlePay('PAYPAL')}
-              >
-                {paying === 'PAYPAL' ? <Spinner /> : tr('Facturation.par.paypal')}
-              </InlineButton>
-              <label id="Facturation.renouvellement.auto.label" className="flex items-center gap-2 pb-2 text-sm text-gray-700">
-                <input
-                  id="Facturation.renouvellement.auto"
-                  type="checkbox"
-                  className="h-4 w-4"
-                  checked={!!subscription?.autoRenew}
-                  disabled={!subscription || togglingAutoRenew}
-                  onChange={(event) => void toggleAutoRenew(event.target.checked)}
-                />
-                {tr('Facturation.renouvellement.auto')}
-              </label>
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+              <div className="min-w-0 flex-1">
+                <h3 id="Facturation.abonnement.titre" className="text-lg font-semibold text-gray-900">
+                  {tr('Facturation.abonnement')}
+                </h3>
+                <p id="Facturation.abonnement.actuel" className="mt-2 text-sm text-gray-700">
+                  {tr('Facturation.actuel')} : {dt(subscription?.plan ?? '—')}
+                  {subscription && ` ${tr('Facturation.depuis')} ${formatDate(subscription.startDate)}`}
+                </p>
+                <h4 id="Facturation.payer.changer" className="mt-4 text-sm font-semibold text-gray-800">
+                  {tr('Facturation.payer.changer')} :
+                </h4>
+                <div className="mt-3 flex flex-wrap items-end gap-3">
+                  <label id="Facturation.duree.label" className="text-sm font-medium text-gray-700">
+                    <span className="mb-1 block">{tr('Facturation.duree')}</span>
+                    <Select id="Facturation.duree" className="w-40" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
+                      <option id="Facturation.duree.1" value={1}>{tr('Facturation.mois1')}</option>
+                      <option id="Facturation.duree.3" value={3}>{tr('Facturation.mois3')}</option>
+                      <option id="Facturation.duree.6" value={6}>{tr('Facturation.mois6')}</option>
+                      <option id="Facturation.duree.12" value={12}>{tr('Facturation.mois12')}</option>
+                    </Select>
+                  </label>
+                  <InlineButton
+                    id="Facturation.payer.cb"
+                    variant="primary"
+                    disabled={!paymentConfig?.cardEnabled || !paymentConfig?.billingEnabled || (!paymentConfig?.realPaymentEnabled && !(companyCards ?? []).some((card) => card.active)) || paying !== null}
+                    onClick={() => void handlePay('CARD')}
+                  >
+                    {paying === 'CARD' ? <Spinner /> : tr('Facturation.par.cb')}
+                  </InlineButton>
+                  <InlineButton
+                    id="Facturation.payer.paypal"
+                    variant="soft"
+                    disabled={!paymentConfig?.paypalEnabled || !paymentConfig?.billingEnabled || paying !== null}
+                    onClick={() => void handlePay('PAYPAL')}
+                  >
+                    {paying === 'PAYPAL' ? <Spinner /> : tr('Facturation.par.paypal')}
+                  </InlineButton>
+                  <label id="Facturation.renouvellement.auto.label" className="flex items-center gap-2 pb-2 text-sm text-gray-700">
+                    <input
+                      id="Facturation.renouvellement.auto"
+                      type="checkbox"
+                      className="h-4 w-4"
+                      checked={!!subscription?.autoRenew}
+                      disabled={!subscription || togglingAutoRenew}
+                      onChange={(event) => void toggleAutoRenew(event.target.checked)}
+                    />
+                    {tr('Facturation.renouvellement.auto')}
+                  </label>
+                </div>
+                {paymentConfig && !paymentConfig.billingEnabled && (
+                  <p id="Facturation.paiement.desactive" className="mt-2 text-sm text-amber-700">
+                    {tr('Facturation.paiement.desactive')}
+                  </p>
+                )}
+                {paymentConfig && !paymentConfig.cardEnabled && !paymentConfig.paypalEnabled && (
+                  <p id="Facturation.moyens.paiement.desactives" className="mt-2 text-sm text-red-600">
+                    {tr('Facturation.moyens.paiement.desactives')}
+                  </p>
+                )}
+              </div>
+
+              {paymentConfig?.testPanelEnabled && (
+                <div id="Facturation.testPanel" className="rounded-lg border-2 border-dashed border-amber-400 p-3 lg:w-80 lg:shrink-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 id="Facturation.testPanel.title" className="text-sm font-semibold text-gray-900">
+                      {tr('Facturation.testPanel')}
+                    </h3>
+                    {isAdmin && (
+                      <InlineButton id="Facturation.testPanel.disable" variant="disable" onClick={() => void disableTestPanel()}>
+                        {tr('Facturation.testPanel.disable')}
+                      </InlineButton>
+                    )}
+                  </div>
+                  <p id="Facturation.testPanel.autoRenew" className="mt-2 text-xs text-gray-600">
+                    {tr('Facturation.testPanel.autoRenew')} : <strong>{subscription?.autoRenew ? '✓' : '—'}</strong>
+                    {subscription?.renewalMonths != null && ` · ${subscription.renewalMonths} ${tr('Facturation.mois')}`}
+                  </p>
+                  <label id="Facturation.renouvellement.auto.2" className="mt-2 flex items-center gap-2 text-xs text-gray-700">
+                    <input
+                      id="Facturation.renouvellement.auto.input"
+                      type="checkbox"
+                      className="h-4 w-4"
+                      checked={!!subscription?.autoRenew}
+                      disabled={!subscription || togglingAutoRenew}
+                      onChange={(event) => void toggleAutoRenew(event.target.checked)}
+                    />
+                    {tr('Facturation.renouvellement.auto')}
+                  </label>
+                  {subscription?.stripeSubscriptionId && (
+                    <p id="Facturation.testPanel.stripeId" className="mt-1 text-xs text-gray-500">
+                      Stripe : ••••{subscription.stripeSubscriptionId.slice(-6)}
+                    </p>
+                  )}
+                  {!subscription?.stripeSubscriptionId && (
+                    <p id="Facturation.testPanel.inactive" className="mt-1 text-xs text-amber-700">
+                      {tr('Facturation.testPanel.inactive')}
+                    </p>
+                  )}
+                  <label id="Facturation.testPanel.interval" className="mt-3 block text-xs font-medium text-gray-700">
+                    {tr('Facturation.testPanel.interval')}
+                    <Select
+                      id="Facturation.testPanel.interval.input"
+                      className="mt-1 w-full"
+                      value={paymentConfig.stripeTestInterval ?? ''}
+                      disabled={savingTestInterval}
+                      onChange={(event) => void changeTestInterval(event.target.value)}
+                    >
+                      <option value="">{tr('Facturation.testPanel.interval.default')}</option>
+                      <option value="day">{tr('Facturation.testPanel.interval.day')}</option>
+                      <option value="week">{tr('Facturation.testPanel.interval.week')}</option>
+                      <option value="month">{tr('Facturation.testPanel.interval.month')}</option>
+                      <option value="year">{tr('Facturation.testPanel.interval.year')}</option>
+                      <option value="minute">{tr('Facturation.testPanel.interval.minute')}</option>
+                    </Select>
+                  </label>
+                  {paymentConfig.stripeTestInterval === 'minute' && (
+                    <p id="Facturation.testPanel.minuteHint" className="mt-2 text-xs text-amber-700">
+                      {tr('Facturation.testPanel.minuteHint')}
+                    </p>
+                  )}
+                  <Button id="Facturation.testPanel.simulate" type="button" className="mt-3 w-full" disabled={simulatingRenewal || !socId} onClick={() => void simulateRenewal()}>
+                    {simulatingRenewal ? <Spinner /> : tr('Facturation.testPanel.simulate')}
+                  </Button>
+                  {autoRefreshing && (
+                    <p id="Facturation.testPanel.autoRefresh" className="mt-2 text-xs text-green-700">
+                      {tr('Facturation.testPanel.autoRefresh')}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
-            {paymentConfig && !paymentConfig.billingEnabled && (
-              <p id="Facturation.paiement.desactive" className="mt-2 text-sm text-amber-700">
-                {tr('Facturation.paiement.desactive')}
-              </p>
-            )}
-            {paymentConfig && !paymentConfig.cardEnabled && !paymentConfig.paypalEnabled && (
-              <p id="Facturation.moyens.paiement.desactives" className="mt-2 text-sm text-red-600">
-                {tr('Facturation.moyens.paiement.desactives')}
-              </p>
-            )}
           </Card>
 
           <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -720,6 +853,7 @@ export function Facturation() {
           <p id="Facturation.aucune.donnee.de.facturation" className="mt-1 text-sm text-gray-500">{tr('Facturation.aucune.donnee.de.facturation')}</p>
         </Card>
       )}
+
     </div>
   )
 }

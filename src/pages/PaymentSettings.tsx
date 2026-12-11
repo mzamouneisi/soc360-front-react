@@ -65,6 +65,15 @@ export function PaymentSettings() {
     })
   }, [config])
 
+  async function toggleTestPanel(enabled: boolean) {
+    try {
+      await subscriptionBillingApi.setTestPanelEnabled(enabled)
+      reload()
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : tr('common.unexpectedError'))
+    }
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setSaving(true)
@@ -162,6 +171,15 @@ export function PaymentSettings() {
             <p id="PaymentSettings.billingHint" className="ml-6 text-xs text-gray-500">
               {tr('PaymentSettings.billingHint')}
             </p>
+            <label id="PaymentSettings.testPanel" className="flex items-center gap-2">
+              <input
+                id="PaymentSettings.testPanel.input"
+                type="checkbox"
+                checked={config?.testPanelEnabled ?? true}
+                onChange={(event) => void toggleTestPanel(event.target.checked)}
+              />
+              {tr('PaymentSettings.testPanel')}
+            </label>
           </div>
           <h3 id="PaymentSettings.realConfig" className="text-sm font-semibold text-gray-700">
             {tr('PaymentSettings.realConfig')}
