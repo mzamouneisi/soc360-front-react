@@ -130,8 +130,8 @@ Les tests utilisent **happy-dom** et `src/test/setup.ts`. Le lint est **Oxlint**
 
 ## Déploiement GitHub Pages
 
-Voir **[DOC_DEPLOY_FRONT_TO_GH_PAGES.md](DOC_DEPLOY_FRONT_TO_GH_PAGES.md)** — deux sites GitHub Pages
-(dev et prod), chacun relié à son backend Azure :
+Voir **[soc360-doc/doc_soc360.docx](../soc360-doc/doc_soc360.docx)** (chapitre 7) — deux sites
+GitHub Pages (dev et prod), chacun relié à son backend Azure :
 
 ```bash
 ./deploy_front_to_gh_pages.sh dev     # site dev (défaut) → dossier docs/
