@@ -213,6 +213,12 @@ thead th {
   color: var(--table-header-text, #ffffff) !important;
 }
 
+.structure-table thead,
+.structure-table thead th {
+  background-color: #ffffff !important;
+  color: #1d4ed8 !important;
+}
+
 .font_last_commit {
   font-size: 14px;
   color: azure;

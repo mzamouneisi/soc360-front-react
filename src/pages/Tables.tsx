@@ -19,7 +19,7 @@ import { dialog } from '../components/dialog'
 import { RelationsGraph } from '../components/RelationsGraph'
 import { UserDependenciesModal, type UserRef } from '../components/UserDependenciesModal'
 
-type Tab = 'data' | 'sql' | 'relations'
+type Tab = 'data' | 'sql' | 'relations' | 'structure'
 
 function cellValue(row: Record<string, unknown>, column: string): unknown {
   if (column in row) return row[column]
@@ -141,6 +141,7 @@ export function Tables() {
   const [sqlResult, setSqlResult] = useState<SqlExecutionResult | null>(null)
   const [sqlError, setSqlError] = useState<string | null>(null)
   const [sqlLoading, setSqlLoading] = useState(false)
+  const [structureCopied, setStructureCopied] = useState(false)
 
   const [draft, setDraft] = useState<Record<string, unknown> | null>(null)
   const [inserting, setInserting] = useState(false)
@@ -166,7 +167,6 @@ export function Tables() {
     setSqlResult(null)
     setSqlError(null)
     setSql(`SELECT * FROM ${name};`)
-    setTab('data')
     setPage(0)
     try {
       const [lineRows, lineColumns] = await Promise.all([
@@ -252,6 +252,41 @@ export function Tables() {
       setSqlError(err instanceof Error ? err.message : tr('common.unexpectedError'))
     } finally {
       setSqlLoading(false)
+    }
+  }
+
+  const copyStructure = async () => {
+    const header = [
+      tr('Tables.colonne'),
+      tr('Tables.type'),
+      tr('Tables.taille'),
+      tr('Tables.valeur.defaut'),
+    ].join('\t')
+    const lines = columns.map((column) => [
+      column.columnName,
+      column.dataType,
+      column.size ?? '',
+      column.defaultValue ?? '',
+    ].join('\t'))
+    const text = [`Table: ${selected}`, header, ...lines].join('\n')
+    try {
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(text)
+      } else {
+        const textarea = document.createElement('textarea')
+        textarea.value = text
+        textarea.style.position = 'fixed'
+        textarea.style.opacity = '0'
+        document.body.appendChild(textarea)
+        textarea.focus()
+        textarea.select()
+        document.execCommand('copy')
+        document.body.removeChild(textarea)
+      }
+      setStructureCopied(true)
+      window.setTimeout(() => setStructureCopied(false), 2000)
+    } catch {
+      setStructureCopied(false)
     }
   }
 
@@ -396,34 +431,6 @@ export function Tables() {
               </li>
             ))}
           </ol>
-
-          {selected && (
-            <div className="min-h-0 flex-1 overflow-y-auto border-t border-gray-200 px-3 py-3">
-              <h3 id="Tables.structure" className="mb-2 text-sm font-semibold text-gray-900">
-                {tr('Tables.structure')}
-              </h3>
-              <table className="w-full table-fixed text-xs">
-                <thead className="text-left text-gray-500">
-                  <tr>
-                    <th id="Tables.structure.colonne" className="py-1 pr-2 font-semibold">{tr('Tables.colonne')}</th>
-                    <th id="Tables.structure.type" className="py-1 pr-2 font-semibold">{tr('Tables.type')}</th>
-                    <th id="Tables.structure.taille" className="py-1 pr-2 font-semibold">{tr('Tables.taille')}</th>
-                    <th id="Tables.structure.defaut" className="py-1 font-semibold">{tr('Tables.valeur.defaut')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {columns.map((column) => (
-                    <tr id={`Tables.structure.row.${column.columnName}`} key={column.columnName}>
-                      <td id={`Tables.structure.row.${column.columnName}.name`} className="truncate py-1 pr-2 font-medium text-gray-800" title={column.columnName}>{column.columnName}</td>
-                      <td id={`Tables.structure.row.${column.columnName}.type`} className="truncate py-1 pr-2 text-gray-600" title={column.dataType}>{column.dataType}</td>
-                      <td id={`Tables.structure.row.${column.columnName}.size`} className="py-1 pr-2 text-gray-600">{column.size ?? '—'}</td>
-                      <td id={`Tables.structure.row.${column.columnName}.default`} className="truncate py-1 text-gray-600" title={column.defaultValue ?? ''}>{column.defaultValue ?? '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
         </aside>
 
         <div
@@ -488,6 +495,7 @@ export function Tables() {
                     ['data', tr('Tables.donnees'), 'Tables.tab.data'],
                     ['sql', tr('Tables.sql'), 'Tables.tab.sql'],
                     ['relations', tr('Tables.relations'), 'Tables.tab.relations'],
+                    ['structure', tr('Tables.structure'), 'Tables.tab.structure'],
                   ] as [Tab, string, string][]
                 ).map(([value, label, id]) => (
                   <button
@@ -631,7 +639,17 @@ export function Tables() {
                       placeholder={'SELECT * FROM ' + (selected || 'TABLE') + ' ;'}
                       value={sql}
                       onChange={(e) => setSql(e.target.value)}
+                      aria-keyshortcuts="Control+Enter"
+                      onKeyDown={(e) => {
+                        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                          e.preventDefault()
+                          void runSql()
+                        }
+                      }}
                     />
+                    <p id="Tables.sql.ctrlEnter" className="border-t border-gray-100 px-4 py-2 text-xs text-gray-500">
+                      {tr('Tables.sql.ctrlEnter')}
+                    </p>
                   </div>
                   {sqlError && <ErrorBlock message={sqlError} />}
                   {sqlLoading && <LoadingBlock />}
@@ -729,6 +747,56 @@ export function Tables() {
                     </>
                   )}
                 </>
+              )}
+
+              {tab === 'structure' && (
+                <div id="Tables.structure.panel" className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+                  <div className="flex items-center justify-between gap-2 border-b border-gray-200 px-4 py-3">
+                    <p id="Tables.nb.colonnes" className="text-sm font-semibold text-gray-900">
+                      {tr('Tables.nb.colonnes', { count: columns.length })}
+                    </p>
+                    <InlineButton
+                      id="Tables.copier.la.structure"
+                      variant="soft"
+                      onClick={() => void copyStructure()}
+                      disabled={columns.length === 0}
+                    >
+                      {structureCopied ? tr('Tables.copier.la.structure.copiee') : tr('Tables.copier.la.structure')}
+                    </InlineButton>
+                  </div>
+                  {loading ? (
+                    <LoadingBlock />
+                  ) : (
+                    <div id="Tables.structure.scroll" className="max-h-96 overflow-auto p-3">
+                      <table className="structure-table w-full text-xs">
+                        <thead
+                          id="Tables.structure.header"
+                          className="sticky top-0 z-10 text-left shadow-sm"
+                          style={{ color: '#1d4ed8', backgroundColor: '#ffffff' }}
+                        >
+                          <tr>
+                            <th id="Tables.structure.num" className="w-10 py-1 pr-2 text-right font-semibold" style={{ color: '#1d4ed8', backgroundColor: '#ffffff' }}>#</th>
+                            <th id="Tables.structure.colonne" className="py-1 pr-2 font-semibold" style={{ color: '#1d4ed8', backgroundColor: '#ffffff' }}>{tr('Tables.colonne')}</th>
+                            <th id="Tables.structure.type" className="py-1 pr-2 font-semibold" style={{ color: '#1d4ed8', backgroundColor: '#ffffff' }}>{tr('Tables.type')}</th>
+                            <th id="Tables.structure.taille" className="py-1 pr-2 font-semibold" style={{ color: '#1d4ed8', backgroundColor: '#ffffff' }}>{tr('Tables.taille')}</th>
+                            <th id="Tables.structure.defaut" className="py-1 font-semibold" style={{ color: '#1d4ed8', backgroundColor: '#ffffff' }}>{tr('Tables.valeur.defaut')}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100">
+                          {columns.map((column, index) => (
+                            <tr id={`Tables.structure.row.${column.columnName}`} key={column.columnName}>
+                              <td id={`Tables.structure.row.${column.columnName}.index`} className="py-1 pr-2 text-right tabular-nums text-gray-400">{index + 1}</td>
+                              <td id={`Tables.structure.row.${column.columnName}.name`} className="truncate py-1 pr-2 font-medium text-gray-800" title={column.columnName}>{column.columnName}</td>
+                              <td id={`Tables.structure.row.${column.columnName}.type`} className="truncate py-1 pr-2 text-gray-600" title={column.dataType}>{column.dataType}</td>
+                              <td id={`Tables.structure.row.${column.columnName}.size`} className="py-1 pr-2 text-gray-600">{column.size ?? '—'}</td>
+                              <td id={`Tables.structure.row.${column.columnName}.default`} className="truncate py-1 text-gray-600" title={column.defaultValue ?? ''}>{column.defaultValue ?? '—'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
               )}
             </>
           )}
