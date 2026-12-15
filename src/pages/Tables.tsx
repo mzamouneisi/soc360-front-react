@@ -255,6 +255,10 @@ export function Tables() {
     }
   }
 
+  const appendSql = (snippet: string) => {
+    setSql((current) => current.trim() ? `${current.trimEnd()}\n${snippet}` : snippet)
+  }
+
   const copyStructure = async () => {
     const header = [
       tr('Tables.colonne'),
@@ -627,11 +631,51 @@ export function Tables() {
               {tab === 'sql' && (
                 <div className="space-y-4">
                   <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
-                    <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-4 py-3">
                       <p id="Tables.console.sql" className="text-sm font-semibold text-gray-900">{tr('Tables.console.sql')}</p>
-                      <InlineButton variant="primary" onClick={() => void runSql()} disabled={sqlLoading || !sql.trim()}>
-                        {tr('Tables.executer')}
-                      </InlineButton>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <InlineButton
+                          id="Tables.sql.select"
+                          variant="soft"
+                          onClick={() => appendSql(`select * from ${selected} where ...;`)}
+                          disabled={!selected}
+                        >
+                          select
+                        </InlineButton>
+                        <InlineButton
+                          id="Tables.sql.count"
+                          variant="soft"
+                          onClick={() => appendSql(`select count(*) from ${selected};`)}
+                          disabled={!selected}
+                        >
+                          count
+                        </InlineButton>
+                        <InlineButton
+                          id="Tables.sql.update"
+                          variant="soft"
+                          onClick={() => appendSql(`update ${selected} set ...;`)}
+                          disabled={!selected}
+                        >
+                          update
+                        </InlineButton>
+                        <InlineButton
+                          id="Tables.sql.delete"
+                          variant="soft"
+                          onClick={() => appendSql(`delete from ${selected} where ...;`)}
+                          disabled={!selected}
+                        >
+                          delete
+                        </InlineButton>
+                        <InlineButton
+                          id="Tables.executer"
+                          variant="primary"
+                          title={tr('Tables.sql.aide.executer')}
+                          onClick={() => void runSql()}
+                          disabled={sqlLoading || !sql.trim()}
+                        >
+                          {tr('Tables.executer')}
+                        </InlineButton>
+                      </div>
                     </div>
                     <Textarea
                       id="Tables.sql.textarea"

@@ -222,6 +222,39 @@ describe('Tables', () => {
     expect(await screen.findByText('Structure copiée !')).toBeInTheDocument()
   })
 
+  it('génère les modèles count, update et delete à la fin du SQL et ajoute une aide sur Exécuter', async () => {
+    userMock.value = adminUser
+    listMock.mockResolvedValue(['company'])
+    getRelationsMock.mockResolvedValue([])
+    getLinesMock.mockResolvedValue([{ ID: 1, NOM: 'Acme' }])
+    getColumnsMock.mockResolvedValue([
+      { columnName: 'ID', dataType: 'BIGINT', nullable: false, size: 19, defaultValue: null },
+    ])
+
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'company' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'SQL' }))
+    const textarea = document.getElementById('Tables.sql.textarea') as HTMLTextAreaElement
+
+    expect(screen.getByRole('button', { name: 'Exécuter' })).toHaveAttribute('title', expect.stringContaining('Ctrl+Entrée'))
+    expect(screen.getByRole('button', { name: 'Exécuter' })).toHaveAttribute('title', expect.stringContaining('--'))
+
+    fireEvent.click(document.getElementById('Tables.sql.count') as HTMLElement)
+    expect(textarea.value).toBe('SELECT * FROM company;\nselect count(*) from company;')
+
+    fireEvent.click(document.getElementById('Tables.sql.update') as HTMLElement)
+    expect(textarea.value).toBe('SELECT * FROM company;\nselect count(*) from company;\nupdate company set ...;')
+
+    fireEvent.change(textarea, { target: { value: 'select 1;' } })
+    fireEvent.click(document.getElementById('Tables.sql.delete') as HTMLElement)
+    expect(textarea.value).toBe('select 1;\ndelete from company where ...;')
+
+    fireEvent.change(textarea, { target: { value: '' } })
+    fireEvent.click(document.getElementById('Tables.sql.select') as HTMLElement)
+    expect(textarea.value).toBe('select * from company where ...;')
+  })
+
   it('conserve le dernier onglet sélectionné lors du changement de table', async () => {
     userMock.value = adminUser
     listMock.mockResolvedValue(['company', 'user_account'])
