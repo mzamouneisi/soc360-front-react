@@ -440,6 +440,8 @@ export interface ClientDto {
   soc?: { id: number; name: string } | null
   socParent?: { id: number; name: string } | null
   active: boolean
+  lastNoteDate: string | null
+  noteHistory: ProspectNoteDto[]
 }
 
 export interface ClientRequest {
@@ -464,6 +466,8 @@ export interface SupplierDto {
   soc?: { id: number; name: string } | null
   socParent?: { id: number; name: string } | null
   active: boolean
+  lastNoteDate: string | null
+  noteHistory: ProspectNoteDto[]
 }
 
 export interface SupplierRequest {

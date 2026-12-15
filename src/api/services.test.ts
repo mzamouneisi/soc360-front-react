@@ -79,11 +79,15 @@ describe('services API', () => {
     clientsApi.create({ name: 'Client' } as never)
     clientsApi.update(1, { name: 'Client' } as never)
     clientsApi.delete(1)
+    clientsApi.addNote(1, { noteDate: '2026-11-01', content: 'Note' })
+    clientsApi.deleteNote(1, 2)
 
     expect(api.get).toHaveBeenCalledWith('/clients', { socId: 1 })
     expect(api.post).toHaveBeenCalledWith('/clients', { name: 'Client' })
+    expect(api.post).toHaveBeenCalledWith('/clients/1/notes', { noteDate: '2026-11-01', content: 'Note' })
     expect(api.put).toHaveBeenCalledWith('/clients/1', { name: 'Client' })
     expect(api.delete).toHaveBeenCalledWith('/clients/1')
+    expect(api.delete).toHaveBeenCalledWith('/clients/1/notes/2')
   })
 
   it('consultantsApi couvre les endpoints principaux', () => {
@@ -340,11 +344,15 @@ describe('services API', () => {
     suppliersApi.create({} as SupplierRequest)
     suppliersApi.update(2, {} as SupplierRequest)
     suppliersApi.delete(2)
+    suppliersApi.addNote(2, { noteDate: '2026-11-01', content: 'Note' })
+    suppliersApi.deleteNote(2, 3)
 
     expect(api.get).toHaveBeenCalledWith('/suppliers', { socId: 1 })
     expect(api.post).toHaveBeenCalledWith('/suppliers', {})
+    expect(api.post).toHaveBeenCalledWith('/suppliers/2/notes', { noteDate: '2026-11-01', content: 'Note' })
     expect(api.put).toHaveBeenCalledWith('/suppliers/2', {})
     expect(api.delete).toHaveBeenCalledWith('/suppliers/2')
+    expect(api.delete).toHaveBeenCalledWith('/suppliers/2/notes/3')
   })
 
   it('supportApi couvre tickets et échanges', () => {

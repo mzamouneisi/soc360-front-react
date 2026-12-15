@@ -2,14 +2,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, waitFor } from '@testing-library/react'
 import { Clients } from './Clients'
 
-const { findAllMock, createMock, socsFindAllMock } = vi.hoisted(() => ({
+const { findAllMock, createMock, addNoteMock, deleteNoteMock, socsFindAllMock } = vi.hoisted(() => ({
   findAllMock: vi.fn().mockResolvedValue([]),
   createMock: vi.fn().mockResolvedValue({}),
+  addNoteMock: vi.fn(),
+  deleteNoteMock: vi.fn(),
   socsFindAllMock: vi.fn().mockResolvedValue([{ id: 10, name: 'SOC' }]),
 }))
 
 vi.mock('../auth/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 1, role: 'RESPONSIBLE_SOC', socId: 10 } }),
+  useAuth: () => ({ user: { id: 1, role: 'RESPONSIBLE_SOC', socId: 10, pageSize: 3 } }),
 }))
 
 vi.mock('../soc/SocContext', () => ({
@@ -22,6 +24,8 @@ vi.mock('../api/clients', () => ({
     create: createMock,
     update: vi.fn(),
     delete: vi.fn(),
+    addNote: addNoteMock,
+    deleteNote: deleteNoteMock,
   },
 }))
 
@@ -41,6 +45,8 @@ afterEach(() => {
   vi.clearAllMocks()
   findAllMock.mockResolvedValue([])
   createMock.mockResolvedValue({})
+  addNoteMock.mockReset()
+  deleteNoteMock.mockReset()
   socsFindAllMock.mockResolvedValue([{ id: 10, name: 'SOC' }])
 })
 
@@ -214,5 +220,102 @@ describe('Clients — contrôles de saisie', () => {
       contactEmail: 'contact@test.fr',
       contactPhone: '06 12 34 56 78',
     }))
+  })
+})
+
+describe('Clients — notes', () => {
+  const clientWithNotes = {
+    id: 5,
+    name: 'Client notes',
+    address: null,
+    contactName: null,
+    contactEmail: null,
+    contactPhone: null,
+    notes: null,
+    soc: { id: 10, name: 'SOC' },
+    socParent: { id: 10, name: 'SOC' },
+    active: true,
+    lastNoteDate: '2026-11-07',
+    noteHistory: Array.from({ length: 7 }, (_, index) => ({
+      id: index + 1,
+      noteDate: `2026-11-0${7 - index}`,
+      content: `Note client ${index + 1}`,
+      color: null,
+      eventType: null,
+      author: null,
+      createdAt: '2026-11-01T08:00:00Z',
+    })),
+  }
+
+  it('affiche deux onglets et pagine l’historique des notes', async () => {
+    findAllMock.mockResolvedValue([clientWithNotes])
+    render(<Clients />)
+    await waitFor(() => expect(document.getElementById('Clients.client.5.edit')).not.toBeNull())
+    fireEvent.click(document.getElementById('Clients.client.5.edit') as HTMLElement)
+
+    expect(document.getElementById('Clients.tab.data')).toHaveAttribute('aria-selected', 'true')
+    fireEvent.click(document.getElementById('Clients.tab.notes') as HTMLElement)
+    expect(document.getElementById('Clients.tab.notes')).toHaveAttribute('aria-selected', 'true')
+    expect(document.getElementById('Clients.notes.page')).toHaveTextContent('1 / 3')
+    expect(document.getElementById('Clients.notes.1.content')).toHaveTextContent('Note client 1')
+
+    fireEvent.click(document.getElementById('Clients.notes.next') as HTMLElement)
+    expect(document.getElementById('Clients.notes.4.content')).toHaveTextContent('Note client 4')
+    expect(document.getElementById('Clients.notes.1')).toBeNull()
+  })
+
+  it('ajoute une note depuis l’onglet Notes', async () => {
+    findAllMock.mockResolvedValue([clientWithNotes])
+    addNoteMock.mockResolvedValue({
+      ...clientWithNotes,
+      noteHistory: [{
+        id: 100,
+        noteDate: '2026-11-08',
+        content: 'Nouvelle note client',
+        color: null,
+        eventType: null,
+        author: null,
+        createdAt: '2026-11-08T08:00:00Z',
+      }, ...clientWithNotes.noteHistory],
+    })
+    render(<Clients />)
+    await waitFor(() => expect(document.getElementById('Clients.client.5.edit')).not.toBeNull())
+    fireEvent.click(document.getElementById('Clients.client.5.edit') as HTMLElement)
+    fireEvent.click(document.getElementById('Clients.tab.notes') as HTMLElement)
+    fireEvent.change(document.getElementById('Clients.noteContent.input') as HTMLTextAreaElement, {
+      target: { value: 'Nouvelle note client' },
+    })
+    fireEvent.submit(document.getElementById('Clients.notes.form') as HTMLFormElement)
+
+    await waitFor(() => expect(addNoteMock).toHaveBeenCalledWith(5, expect.objectContaining({
+      content: 'Nouvelle note client',
+    })))
+    expect(document.getElementById('Clients.notes.100.content')).toHaveTextContent('Nouvelle note client')
+  })
+
+  it('affiche un message dans Notes pour un client non encore enregistré', async () => {
+    await openBlankForm()
+    fireEvent.click(document.getElementById('Clients.tab.notes') as HTMLElement)
+    expect(document.getElementById('Clients.notes.saveFirst')).not.toBeNull()
+  })
+
+  it('recherche les notes par texte et réinitialise la pagination', async () => {
+    findAllMock.mockResolvedValue([clientWithNotes])
+    render(<Clients />)
+    await waitFor(() => expect(document.getElementById('Clients.client.5.edit')).not.toBeNull())
+    fireEvent.click(document.getElementById('Clients.client.5.edit') as HTMLElement)
+    fireEvent.click(document.getElementById('Clients.tab.notes') as HTMLElement)
+    fireEvent.click(document.getElementById('Clients.notes.next') as HTMLElement)
+    expect(document.getElementById('Clients.notes.page')).toHaveTextContent('2 / 3')
+
+    const search = document.getElementById('Clients.notes.search.input') as HTMLInputElement
+    fireEvent.change(search, { target: { value: 'Note client 4' } })
+
+    expect(document.getElementById('Clients.notes.4.content')).toHaveTextContent('Note client 4')
+    expect(document.getElementById('Clients.notes.1')).toBeNull()
+    expect(document.getElementById('Clients.notes.page')).toBeNull()
+
+    fireEvent.change(search, { target: { value: 'introuvable' } })
+    expect(document.getElementById('Clients.notes.empty')).toHaveTextContent('Aucun résultat')
   })
 })

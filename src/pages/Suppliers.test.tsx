@@ -2,14 +2,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, waitFor } from '@testing-library/react'
 import { Suppliers } from './Suppliers'
 
-const { findAllMock, createMock, socsFindAllMock } = vi.hoisted(() => ({
+const { findAllMock, createMock, addNoteMock, deleteNoteMock, socsFindAllMock } = vi.hoisted(() => ({
   findAllMock: vi.fn().mockResolvedValue([]),
   createMock: vi.fn().mockResolvedValue({}),
+  addNoteMock: vi.fn(),
+  deleteNoteMock: vi.fn(),
   socsFindAllMock: vi.fn().mockResolvedValue([{ id: 10, name: 'SOC' }]),
 }))
 
 vi.mock('../auth/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 1, role: 'RESPONSIBLE_SOC', socId: 10 } }),
+  useAuth: () => ({ user: { id: 1, role: 'RESPONSIBLE_SOC', socId: 10, pageSize: 3 } }),
 }))
 
 vi.mock('../soc/SocContext', () => ({
@@ -22,6 +24,8 @@ vi.mock('../api/suppliers', () => ({
     create: createMock,
     update: vi.fn(),
     delete: vi.fn(),
+    addNote: addNoteMock,
+    deleteNote: deleteNoteMock,
   },
 }))
 
@@ -45,6 +49,8 @@ afterEach(() => {
   vi.clearAllMocks()
   findAllMock.mockResolvedValue([])
   createMock.mockResolvedValue({})
+  addNoteMock.mockReset()
+  deleteNoteMock.mockReset()
   socsFindAllMock.mockResolvedValue([{ id: 10, name: 'SOC' }])
 })
 
@@ -221,5 +227,82 @@ describe('Suppliers — contrôles de saisie', () => {
       contactEmail: 'contact@test.fr',
       contactPhone: '06 12 34 56 78',
     }))
+  })
+})
+
+describe('Suppliers — notes', () => {
+  const supplierWithNotes = {
+    id: 5,
+    name: 'Fournisseur notes',
+    contactName: null,
+    contactEmail: null,
+    contactPhone: null,
+    notes: null,
+    soc: { id: 10, name: 'SOC' },
+    socParent: { id: 10, name: 'SOC' },
+    active: true,
+    lastNoteDate: '2026-11-07',
+    noteHistory: Array.from({ length: 4 }, (_, index) => ({
+      id: index + 1,
+      noteDate: `2026-11-0${7 - index}`,
+      content: `Note fournisseur ${index + 1}`,
+      color: null,
+      eventType: null,
+      author: null,
+      createdAt: '2026-11-01T08:00:00Z',
+    })),
+  }
+
+  it('affiche deux onglets et pagine l’historique des notes', async () => {
+    findAllMock.mockResolvedValue([supplierWithNotes])
+    render(<Suppliers />)
+    await waitFor(() => expect(document.getElementById('Suppliers.supplier.5.edit')).not.toBeNull())
+    fireEvent.click(document.getElementById('Suppliers.supplier.5.edit') as HTMLElement)
+
+    expect(document.getElementById('Suppliers.tab.data')).toHaveAttribute('aria-selected', 'true')
+    fireEvent.click(document.getElementById('Suppliers.tab.notes') as HTMLElement)
+    expect(document.getElementById('Suppliers.tab.notes')).toHaveAttribute('aria-selected', 'true')
+    expect(document.getElementById('Suppliers.notes.page')).toHaveTextContent('1 / 2')
+    expect(document.getElementById('Suppliers.notes.1.content')).toHaveTextContent('Note fournisseur 1')
+
+    fireEvent.click(document.getElementById('Suppliers.notes.next') as HTMLElement)
+    expect(document.getElementById('Suppliers.notes.4.content')).toHaveTextContent('Note fournisseur 4')
+  })
+
+  it('ajoute une note depuis l’onglet Notes', async () => {
+    findAllMock.mockResolvedValue([supplierWithNotes])
+    addNoteMock.mockResolvedValue({
+      ...supplierWithNotes,
+      noteHistory: [{
+        id: 100,
+        noteDate: '2026-11-08',
+        content: 'Nouvelle note fournisseur',
+        color: null,
+        eventType: null,
+        author: null,
+        createdAt: '2026-11-08T08:00:00Z',
+      }, ...supplierWithNotes.noteHistory],
+    })
+    render(<Suppliers />)
+    await waitFor(() => expect(document.getElementById('Suppliers.supplier.5.edit')).not.toBeNull())
+    fireEvent.click(document.getElementById('Suppliers.supplier.5.edit') as HTMLElement)
+    fireEvent.click(document.getElementById('Suppliers.tab.notes') as HTMLElement)
+    fireEvent.change(document.getElementById('Suppliers.noteContent.input') as HTMLTextAreaElement, {
+      target: { value: 'Nouvelle note fournisseur' },
+    })
+    fireEvent.submit(document.getElementById('Suppliers.notes.form') as HTMLFormElement)
+
+    await waitFor(() => expect(addNoteMock).toHaveBeenCalledWith(5, expect.objectContaining({
+      content: 'Nouvelle note fournisseur',
+    })))
+    expect(document.getElementById('Suppliers.notes.100.content')).toHaveTextContent('Nouvelle note fournisseur')
+  })
+
+  it('affiche un message dans Notes pour un fournisseur non encore enregistré', async () => {
+    render(<Suppliers />)
+    await waitFor(() => expect(document.getElementById('Suppliers.nouveau.fournisseur')).not.toBeNull())
+    fireEvent.click(document.getElementById('Suppliers.nouveau.fournisseur') as HTMLElement)
+    fireEvent.click(document.getElementById('Suppliers.tab.notes') as HTMLElement)
+    expect(document.getElementById('Suppliers.notes.saveFirst')).not.toBeNull()
   })
 })

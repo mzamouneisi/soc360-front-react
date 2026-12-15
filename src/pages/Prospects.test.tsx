@@ -99,6 +99,8 @@ describe('Prospects', () => {
     expect(screen.getByText('05/11/2026')).toBeInTheDocument()
     expect(document.getElementById('Prospects.row.1.status')).toBeInTheDocument()
     expect(document.getElementById('Prospects.row.1.convert')).toBeInTheDocument()
+    expect(document.getElementById('Prospects.kind.column')).toHaveTextContent('Prospects.kind')
+    expect(document.getElementById('Prospects.row.1.kind')).toHaveTextContent('Prospects.kind.company')
   })
 
   it('ouvre le menu Convertir avec les choix client et fournisseur', async () => {
@@ -672,5 +674,23 @@ describe('Prospects', () => {
     fireEvent.click(document.getElementById('Prospects.new') as HTMLElement)
 
     expect((document.getElementById('Prospects.country.input') as HTMLInputElement).value).toBe('BELGIQUE')
+  })
+})
+
+describe('Prospects — onglets du formulaire', () => {
+  it('affiche les onglets Données et Notes et permet de basculer', async () => {
+    findAllMock.mockResolvedValue([])
+    render(<Prospects />)
+    fireEvent.click(document.getElementById('Prospects.new') as HTMLElement)
+
+    expect(document.getElementById('Prospects.tab.data')).toHaveAttribute('aria-selected', 'true')
+    expect(document.getElementById('Prospects.form')).not.toBeNull()
+
+    fireEvent.click(document.getElementById('Prospects.tab.notes') as HTMLElement)
+    expect(document.getElementById('Prospects.tab.notes')).toHaveAttribute('aria-selected', 'true')
+    expect(document.getElementById('Prospects.notes.saveFirst')).not.toBeNull()
+
+    fireEvent.click(document.getElementById('Prospects.tab.data') as HTMLElement)
+    expect(document.getElementById('Prospects.form')).not.toBeNull()
   })
 })

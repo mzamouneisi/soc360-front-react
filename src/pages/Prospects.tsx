@@ -17,11 +17,12 @@ import {
   isFranceCountry,
 } from '../lib/frenchAddress'
 import { Field, IconButton, Input, RefreshButton, Select, Textarea, Card } from '../components/ui'
-import { Badge, EmptyState, ErrorBlock, LoadingBlock, Modal, PageHeader, Pagination, Table } from '../components/data'
+import { Badge, EmptyState, ErrorBlock, LoadingBlock, Modal, PageHeader, Table } from '../components/data'
 import { dialog } from '../components/dialog'
 import { useSoc } from '../soc/SocContext'
 import { AddSocModal } from '../soc/AddSocModal'
-import type { ProspectDto, ProspectKind, ProspectNoteDto, ProspectTarget, SocDto } from '../api/types'
+import { NotesTab } from '../components/NotesTab'
+import type { ProspectDto, ProspectKind, ProspectTarget, SocDto } from '../api/types'
 
 interface FormState {
   name: string
@@ -51,32 +52,10 @@ const emptyForm: FormState = {
   notesText: '',
 }
 
-function today(): string {
-  return new Date().toISOString().slice(0, 10)
-}
-
 function formatDate(value: string | null): string {
   if (!value) return '—'
   const [year, month, day] = value.split('-')
   return year && month && day ? `${day}/${month}/${year}` : value
-}
-
-function noteClassName(note: ProspectNoteDto): string {
-  const base = 'rounded-lg border px-3 py-2'
-  if (note.color === 'green') return `${base} border-green-200 bg-green-50`
-  if (note.color === 'blue') return `${base} border-blue-200 bg-blue-50`
-  return `${base} border-gray-100 bg-gray-50`
-}
-
-function noteText(note: ProspectNoteDto): string {
-  const key = note.eventType === 'CONVERSION_CLIENT'
-    ? 'Prospects.note.converted.client'
-    : note.eventType === 'CONVERSION_SUPPLIER'
-      ? 'Prospects.note.converted.supplier'
-      : null
-  if (!key) return note.content
-  const translated = tr(key)
-  return translated === key ? note.content : translated
 }
 
 export function Prospects() {
@@ -195,13 +174,7 @@ export function Prospects() {
   }, [])
 
   const [convertMenuId, setConvertMenuId] = useState<number | null>(null)
-  const [noteProspect, setNoteProspect] = useState<ProspectDto | null>(null)
-  const [noteOpen, setNoteOpen] = useState(false)
-  const [noteDate, setNoteDate] = useState(today())
-  const [noteContent, setNoteContent] = useState('')
-  const [noteError, setNoteError] = useState<string | null>(null)
-  const [noteSubmitting, setNoteSubmitting] = useState(false)
-  const [notePage, setNotePage] = useState(0)
+  const [activeTab, setActiveTab] = useState<'data' | 'notes'>('data')
 
   function openCreate() {
     const defaultCountry = (selectedSoc?.country ?? emptyForm.country).toUpperCase()
@@ -210,10 +183,11 @@ export function Prospects() {
     setFormError(null)
     setCompany(null)
     setAddSocOpen(false)
+    setActiveTab('data')
     setModalOpen(true)
   }
 
-  function openEdit(prospect: ProspectDto) {
+  function applyProspectToForm(prospect: ProspectDto) {
     const country = (prospect.country ?? '').toUpperCase()
     const city = prospect.city ?? ''
     const postalCode = prospect.postalCode ?? ''
@@ -235,12 +209,18 @@ export function Prospects() {
     setCompany(null)
     setAddSocOpen(false)
     setFormError(null)
-    setModalOpen(true)
     if (prospect.kind === 'COMPANY' && prospect.companyId != null) {
       void socsApi.getById(prospect.companyId)
         .then((details) => setCompany(details.soc))
         .catch(() => setCompany(null))
     }
+    return { city, postalCode, street, country }
+  }
+
+  function openEdit(prospect: ProspectDto) {
+    const { city, postalCode, street, country } = applyProspectToForm(prospect)
+    setActiveTab('data')
+    setModalOpen(true)
     // Vérifie les flags ville/rue dès l'ouverture (adresse déjà enregistrée).
     void verifyCity(city, postalCode, country)
     void verifyStreet(street, postalCode, country)
@@ -430,61 +410,15 @@ export function Prospects() {
   }
 
   function openNotes(prospect: ProspectDto) {
-    setNoteProspect(prospect)
-    setNoteDate(today())
-    setNoteContent('')
-    setNoteError(null)
-    setNotePage(0)
-    setNoteOpen(true)
+    applyProspectToForm(prospect)
+    setActiveTab('notes')
+    setModalOpen(true)
   }
 
-  function refreshProspect(updated: ProspectDto) {
-    setNoteProspect(updated)
+  function handleNotesUpdated(updated: ProspectDto) {
+    setEditing(updated)
     setData((data ?? []).map((item) => (item.id === updated.id ? updated : item)))
   }
-
-  async function handleAddNote(event: FormEvent) {
-    event.preventDefault()
-    if (!noteProspect) return
-    if (!noteContent.trim()) {
-      setNoteError(tr('Prospects.note.obligatoire'))
-      return
-    }
-    setNoteSubmitting(true)
-    setNoteError(null)
-    try {
-      const updated = await prospectsApi.addNote(noteProspect.id, {
-        noteDate: noteDate || null,
-        content: noteContent.trim(),
-      })
-      refreshProspect(updated)
-      setNoteContent('')
-      setNoteDate(today())
-      setNotePage(0)
-    } catch (err) {
-      setNoteError(err instanceof ApiError ? err.message : tr('common.unexpectedError'))
-    } finally {
-      setNoteSubmitting(false)
-    }
-  }
-
-  async function handleDeleteNote(noteId: number) {
-    if (!noteProspect) return
-    if (!(await dialog.confirm(tr('Prospects.deleteNoteConfirm'), { variant: 'warning', danger: true }))) {
-      return
-    }
-    try {
-      refreshProspect(await prospectsApi.deleteNote(noteProspect.id, noteId))
-    } catch (err) {
-      void dialog.error(err instanceof ApiError ? err.message : tr('common.unexpectedError'))
-    }
-  }
-
-  const notePageSize = user?.pageSize ?? 5
-  const notes = noteProspect?.notes ?? []
-  const noteTotalPages = Math.max(1, Math.ceil(notes.length / notePageSize))
-  const safeNotePage = Math.min(notePage, noteTotalPages - 1)
-  const visibleNotes = notes.slice(safeNotePage * notePageSize, safeNotePage * notePageSize + notePageSize)
 
   return (
     <div>
@@ -521,12 +455,16 @@ export function Prospects() {
               key: 'Prospects.name',
               label: tr('Prospects.name'),
               render: (prospect) => (
-                <div>
-                  <p id={`Prospects.row.${prospect.id}.name`} className="font-medium text-gray-900">{prospect.name}</p>
-                  <p id={`Prospects.row.${prospect.id}.kind`} className="text-xs text-gray-500">
-                    {prospect.kind === 'PERSON' ? tr('Prospects.kind.person') : tr('Prospects.kind.company')}
-                  </p>
-                </div>
+                <p id={`Prospects.row.${prospect.id}.name`} className="font-medium text-gray-900">{prospect.name}</p>
+              ),
+            },
+            {
+              key: 'Prospects.kind.column',
+              label: tr('Prospects.kind'),
+              render: (prospect) => (
+                <span id={`Prospects.row.${prospect.id}.kind`} className="text-gray-700">
+                  {prospect.kind === 'PERSON' ? tr('Prospects.kind.person') : tr('Prospects.kind.company')}
+                </span>
               ),
             },
             ...(isAdmin
@@ -681,20 +619,52 @@ export function Prospects() {
         title={editing ? tr('Prospects.edit') : tr('Prospects.new')}
         titleId="Prospects.modal.title"
         footer={
-          <>
-            <IconButton icon="cancel" label={tr('common.cancel')} onClick={() => setModalOpen(false)} id="Prospects.cancel" />
-            <IconButton
-              icon={editing ? 'save' : 'add'}
-              label={editing ? tr('common.save') : tr('common.create')}
-              variant="primary"
-              onClick={handleSubmit as never}
-              disabled={submitting || !form.name.trim()}
-              loading={submitting}
-              id={editing ? 'Prospects.save' : 'Prospects.create'}
-            />
-          </>
+          activeTab === 'notes' ? (
+            <IconButton icon="close" label={tr('common.close')} variant="neutral" onClick={() => setModalOpen(false)} id="Prospects.notes.close" />
+          ) : (
+            <>
+              <IconButton icon="cancel" label={tr('common.cancel')} onClick={() => setModalOpen(false)} id="Prospects.cancel" />
+              <IconButton
+                icon={editing ? 'save' : 'add'}
+                label={editing ? tr('common.save') : tr('common.create')}
+                variant="primary"
+                onClick={handleSubmit as never}
+                disabled={submitting || !form.name.trim()}
+                loading={submitting}
+                id={editing ? 'Prospects.save' : 'Prospects.create'}
+              />
+            </>
+          )
         }
       >
+        <div className="mb-4 flex flex-wrap gap-2 border-b border-gray-200 pb-2" role="tablist" id="Prospects.tabs">
+          <button
+            type="button"
+            role="tab"
+            id="Prospects.tab.data"
+            aria-selected={activeTab === 'data'}
+            onClick={() => setActiveTab('data')}
+            className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
+              activeTab === 'data' ? 'bg-brand-600 text-white' : 'text-gray-600 hover:bg-gray-100'
+            }`}
+          >
+            {tr('Prospects.tab.data')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="Prospects.tab.notes"
+            aria-selected={activeTab === 'notes'}
+            onClick={() => setActiveTab('notes')}
+            className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
+              activeTab === 'notes' ? 'bg-brand-600 text-white' : 'text-gray-600 hover:bg-gray-100'
+            }`}
+          >
+            {tr('Prospects.tab.notes')}
+          </button>
+        </div>
+        {activeTab === 'data' ? (
+          <div role="tabpanel" id="Prospects.tabpanel.data">
         <form id="Prospects.form" onSubmit={handleSubmit} className="space-y-4">
           {formError && (
             <div id="Prospects.formError" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
@@ -859,6 +829,20 @@ export function Prospects() {
             />
           </Field>
         </form>
+          </div>
+        ) : (
+          <div role="tabpanel" id="Prospects.tabpanel.notes">
+            <NotesTab
+              prefix="Prospects"
+              entity={editing}
+              notes={editing?.notes ?? []}
+              pageSize={user?.pageSize ?? 5}
+              addNote={prospectsApi.addNote}
+              deleteNote={prospectsApi.deleteNote}
+              onUpdated={handleNotesUpdated}
+            />
+          </div>
+        )}
       </Modal>
 
       <AddSocModal
@@ -868,85 +852,6 @@ export function Prospects() {
         mode="select"
       />
 
-      <Modal
-        open={noteOpen}
-        onClose={() => setNoteOpen(false)}
-        title={`${tr('Prospects.notes.title')} — ${noteProspect?.name ?? ''}`}
-        titleId="Prospects.notes.title"
-        size="lg"
-        footer={
-          <IconButton icon="close" label={tr('common.close')} variant="neutral" onClick={() => setNoteOpen(false)} id="Prospects.notes.close" />
-        }
-      >
-        <form id="Prospects.notes.form" onSubmit={handleAddNote} className="mb-4 space-y-3 rounded-lg border border-gray-200 p-3">
-          {noteError && <div id="Prospects.notes.error" className="text-sm text-red-600">{noteError}</div>}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <Field label={tr('Prospects.noteDate')} id="Prospects.noteDate">
-              <Input
-                id="Prospects.noteDate.input"
-                type="date"
-                value={noteDate}
-                onChange={(event) => setNoteDate(event.target.value)}
-              />
-            </Field>
-            <div className="sm:col-span-2">
-              <Field label={tr('Prospects.noteContent')} id="Prospects.noteContent">
-                <Textarea
-                  id="Prospects.noteContent.input"
-                  rows={3}
-                  value={noteContent}
-                  onChange={(event) => setNoteContent(event.target.value)}
-                />
-              </Field>
-            </div>
-          </div>
-          <div className="flex justify-end">
-            <IconButton
-              icon="add"
-              label={tr('Prospects.addNote')}
-              variant="primary"
-              type="submit"
-              disabled={noteSubmitting}
-              loading={noteSubmitting}
-              id="Prospects.notes.add"
-            />
-          </div>
-        </form>
-
-        {!noteProspect || noteProspect.notes.length === 0 ? (
-          <p id="Prospects.notes.empty" className="text-gray-500">{tr('Prospects.noNotes')}</p>
-        ) : (
-          <div className="space-y-2">
-            {visibleNotes.map((note) => (
-              <div id={`Prospects.notes.${note.id}`} key={note.id} className={noteClassName(note)}>
-                <div className="flex items-center justify-between gap-2">
-                  <span id={`Prospects.notes.${note.id}.date`} className="text-xs font-semibold text-gray-600">{formatDate(note.noteDate)}</span>
-                  <IconButton
-                    icon="delete"
-                    label={tr('common.delete')}
-                    variant="danger"
-                    onClick={() => void handleDeleteNote(note.id)}
-                    id={`Prospects.notes.${note.id}.delete`}
-                  />
-                </div>
-                <p id={`Prospects.notes.${note.id}.content`} className="whitespace-pre-wrap text-sm text-gray-800">{noteText(note)}</p>
-                {note.author ? (
-                  <p id={`Prospects.notes.${note.id}.author`} className="mt-1 text-xs text-gray-400">{note.author}</p>
-                ) : null}
-              </div>
-            ))}
-          </div>
-        )}
-        {noteProspect && (
-          <Pagination
-            page={safeNotePage}
-            totalPages={noteTotalPages}
-            total={noteProspect.notes.length}
-            onChange={setNotePage}
-            idPrefix="Prospects.notes"
-          />
-        )}
-      </Modal>
     </div>
   )
 }

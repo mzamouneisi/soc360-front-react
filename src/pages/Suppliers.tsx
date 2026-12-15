@@ -13,6 +13,7 @@ import { Badge, EmptyState, ErrorBlock, LoadingBlock, Modal, PageHeader, Table }
 import { dialog } from '../components/dialog'
 import { FlagField } from '../components/FlagField'
 import { useSoc } from '../soc/SocContext'
+import { NotesTab } from '../components/NotesTab'
 import { socToCompanyLookup } from '../soc/socLookup'
 import type { SupplierDto } from '../api/types'
 
@@ -72,6 +73,7 @@ export function Suppliers() {
   const [formError, setFormError] = useState<string | null>(null)
   const [companySearch, setCompanySearch] = useState('')
   const [companyEdit, setCompanyEdit] = useState(false)
+  const [activeTab, setActiveTab] = useState<'data' | 'notes'>('data')
   const emailValue = form.contactEmail.trim()
   const phoneValue = form.contactPhone.trim()
   const emailValid = emailValue ? isValidEmail(emailValue) : null
@@ -105,6 +107,7 @@ export function Suppliers() {
     setFormError(null)
     setCompanySearch('')
     setCompanyEdit(true)
+    setActiveTab('data')
     setModalOpen(true)
   }
 
@@ -123,6 +126,7 @@ export function Suppliers() {
     setFormError(null)
     setCompanySearch('')
     setCompanyEdit(false)
+    setActiveTab('data')
     setModalOpen(true)
   }
 
@@ -171,6 +175,11 @@ export function Suppliers() {
     } finally {
       setSubmitting(false)
     }
+  }
+
+  function handleNotesUpdated(updated: SupplierDto) {
+    setEditing(updated)
+    setData((data ?? []).map((item) => (item.id === updated.id ? updated : item)))
   }
 
   async function handleDelete(supplier: SupplierDto) {
@@ -289,19 +298,52 @@ export function Suppliers() {
         title={editing ? `${tr('common.edit')} ${editing.name}` : tr('Suppliers.nouveau.fournisseur')}
         titleId="Suppliers.modal.title"
         footer={
-          <>
-            <IconButton icon="cancel" label={tr('common.cancel')} onClick={() => setModalOpen(false)} id="common.cancel" />
-            <IconButton
-              icon={editing ? 'save' : 'add'}
-              label={editing ? tr('common.save') : tr('common.create')}
-              variant="primary"
-              onClick={handleSubmit as never}
-              disabled={submitting || !formIsValid} loading={submitting}
-              id={editing ? 'common.save' : 'common.create'}
-            />
-          </>
+          activeTab === 'notes' ? (
+            <IconButton icon="close" label={tr('common.close')} variant="neutral" onClick={() => setModalOpen(false)} id="Suppliers.notes.close" />
+          ) : (
+              <>
+                <IconButton icon="cancel" label={tr('common.cancel')} onClick={() => setModalOpen(false)} id="common.cancel" />
+                <IconButton
+                  icon={editing ? 'save' : 'add'}
+                  label={editing ? tr('common.save') : tr('common.create')}
+                  variant="primary"
+                  onClick={handleSubmit as never}
+                  disabled={submitting || !formIsValid} loading={submitting}
+                  id={editing ? 'common.save' : 'common.create'}
+                />
+              </>
+
+          )
         }
       >
+        <div className="mb-4 flex flex-wrap gap-2 border-b border-gray-200 pb-2" role="tablist" id="Suppliers.tabs">
+          <button
+            type="button"
+            role="tab"
+            id="Suppliers.tab.data"
+            aria-selected={activeTab === 'data'}
+            onClick={() => setActiveTab('data')}
+            className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
+              activeTab === 'data' ? 'bg-brand-600 text-white' : 'text-gray-600 hover:bg-gray-100'
+            }`}
+          >
+            {tr('Suppliers.tab.data')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="Suppliers.tab.notes"
+            aria-selected={activeTab === 'notes'}
+            onClick={() => setActiveTab('notes')}
+            className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
+              activeTab === 'notes' ? 'bg-brand-600 text-white' : 'text-gray-600 hover:bg-gray-100'
+            }`}
+          >
+            {tr('Suppliers.tab.notes')}
+          </button>
+        </div>
+        {activeTab === 'data' ? (
+          <div role="tabpanel" id="Suppliers.tabpanel.data">
         <form onSubmit={handleSubmit} className="space-y-4">
           {formError && (
             <div id="Suppliers.formError" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
@@ -405,6 +447,20 @@ export function Suppliers() {
             {tr('Suppliers.fournisseur.actif')}
           </label>
         </form>
+          </div>
+        ) : (
+          <div role="tabpanel" id="Suppliers.tabpanel.notes">
+            <NotesTab
+              prefix="Suppliers"
+              entity={editing}
+              notes={editing?.noteHistory ?? []}
+              pageSize={user?.pageSize ?? 5}
+              addNote={suppliersApi.addNote}
+              deleteNote={suppliersApi.deleteNote}
+              onUpdated={handleNotesUpdated}
+            />
+          </div>
+        )}
       </Modal>
     </div>
   )
