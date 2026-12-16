@@ -150,7 +150,7 @@ describe('Facturation — cartes bancaires de la société', () => {
     expect(document.getElementById('Facturation.carte.1.edit')).not.toBeNull()
     expect(document.getElementById('Facturation.carte.1.toggle')).not.toBeNull()
     expect(document.getElementById('Facturation.carte.2.toggle')).not.toBeNull()
-    expect(document.getElementById('Facturation.carte.ajouter')).toHaveTextContent('+')
+    expect(document.getElementById('Facturation.carte.ajouter')).toHaveAttribute('title', 'Facturation.cartes.ajouter')
     expect(document.getElementById('Facturation.carte.form')).toBeNull()
   })
 
@@ -197,6 +197,20 @@ describe('Facturation — cartes bancaires de la société', () => {
     expect(document.getElementById('Facturation.carte.form.titre')).toHaveTextContent('Facturation.cartes.modifier')
   })
 
+  it('bascule le bouton + en Annuler et referme le formulaire', async () => {
+    setupMocks()
+    await renderCards()
+
+    const addButton = document.getElementById('Facturation.carte.ajouter') as HTMLElement
+    fireEvent.click(addButton)
+    expect(document.getElementById('Facturation.carte.form')).not.toBeNull()
+    expect(addButton).toHaveAttribute('title', 'Annuler')
+
+    fireEvent.click(addButton)
+    expect(document.getElementById('Facturation.carte.form')).toBeNull()
+    expect(addButton).toHaveAttribute('title', 'Facturation.cartes.ajouter')
+  })
+
   it('bascule le bouton Modifier en Annuler et referme le formulaire', async () => {
     setupMocks()
     await renderCards()
@@ -204,11 +218,11 @@ describe('Facturation — cartes bancaires de la société', () => {
     const editButton = document.getElementById('Facturation.carte.1.edit') as HTMLElement
     fireEvent.click(editButton)
     expect(document.getElementById('Facturation.carte.form')).not.toBeNull()
-    expect(editButton).toHaveTextContent('Annuler')
+    expect(editButton).toHaveAttribute('title', 'Annuler')
 
     fireEvent.click(editButton)
     expect(document.getElementById('Facturation.carte.form')).toBeNull()
-    expect(editButton).not.toHaveTextContent('Annuler')
+    expect(editButton).toHaveAttribute('title', 'Modifier')
   })
 
   it('active ou désactive une carte depuis la liste', async () => {

@@ -9,7 +9,7 @@ import { ApiError } from '../api/client'
 import { useAsync } from '../lib/useAsync'
 import { formatExpiryInput, isCardNumberValid } from '../lib/cardValidation'
 import { useDynamicTranslate } from '../lib/useDynamicTranslate'
-import { Button, Card, InlineButton, Input, RefreshButton, Select, Spinner } from '../components/ui'
+import { Button, Card, IconButton, InlineButton, Input, RefreshButton, Select, Spinner } from '../components/ui'
 import { Badge, ErrorBlock, LoadingBlock, PageHeader, Pagination } from '../components/data'
 import { dialog } from '../components/dialog'
 import {
@@ -526,14 +526,19 @@ export function Facturation() {
               <h3 id="Facturation.carte.titre" className="text-lg font-semibold text-gray-900">
                 {tr('Facturation.carte.titre')}
               </h3>
-              <InlineButton
+              <IconButton
                 id="Facturation.carte.ajouter"
-                title={tr('Facturation.cartes.ajouter')}
-                aria-label={tr('Facturation.cartes.ajouter')}
-                onClick={openCreateCard}
-              >
-                +
-              </InlineButton>
+                icon={cardFormOpen && editingCardId == null ? 'cancel' : 'add'}
+                label={cardFormOpen && editingCardId == null ? tr('common.cancel') : tr('Facturation.cartes.ajouter')}
+                variant={cardFormOpen && editingCardId == null ? 'neutral' : 'new'}
+                onClick={() => {
+                  if (cardFormOpen && editingCardId == null) {
+                    cancelEditCard()
+                  } else {
+                    openCreateCard()
+                  }
+                }}
+              />
             </div>
             {(companyCards ?? []).length === 0 ? (
               <p id="Facturation.carte.aucune" className="mt-2 text-sm text-amber-700">
@@ -557,8 +562,11 @@ export function Facturation() {
                         </span>
                       </span>
                       <span className="flex flex-wrap gap-2">
-                        <InlineButton
+                        <IconButton
                           id={`Facturation.carte.${card.id}.edit`}
+                          icon={cardFormOpen && editingCardId === card.id ? 'cancel' : 'edit'}
+                          label={cardFormOpen && editingCardId === card.id ? tr('common.cancel') : tr('common.edit')}
+                          variant={cardFormOpen && editingCardId === card.id ? 'neutral' : 'primary'}
                           onClick={() => {
                             if (cardFormOpen && editingCardId === card.id) {
                               cancelEditCard()
@@ -566,9 +574,7 @@ export function Facturation() {
                               startEditCard(card)
                             }
                           }}
-                        >
-                          {cardFormOpen && editingCardId === card.id ? tr('common.cancel') : tr('common.edit')}
-                        </InlineButton>
+                        />
                         {!card.defaultCard && card.active && (
                           <InlineButton id={`Facturation.carte.${card.id}.setDefault`} onClick={() => void makeDefaultCard(card.id)}>
                             {tr('Facturation.cartes.definirDefaut')}
