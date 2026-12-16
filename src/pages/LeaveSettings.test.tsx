@@ -91,6 +91,12 @@ async function waitForRow() {
   await waitFor(() => expect(document.getElementById('LeaveSettings.configs.1.param.type')).not.toBeNull())
 }
 
+async function openCreateForm() {
+  await waitFor(() => expect(configsMock).toHaveBeenCalled())
+  fireEvent.click(document.getElementById('LeaveSettings.config.ajouter') as HTMLElement)
+  expect(document.getElementById('LeaveSettings.config')).not.toBeNull()
+}
+
 function parseDateField(value: string): { day: string; month: string; year: string } {
   if (value.includes('/')) {
     const [day, month, year] = value.split('/')
@@ -162,7 +168,7 @@ describe('LeaveSettings — refonte des règles', () => {
     )
 
     render(<LeaveSettings />)
-    await waitFor(() => expect(configsMock).toHaveBeenCalled())
+    await openCreateForm()
     expect(document.getElementById('LeaveSettings.configs.page')).toHaveTextContent('Page 1 / 2')
 
     fireEvent.click(document.getElementById('LeaveSettings.configs.next') as HTMLElement)
@@ -207,7 +213,7 @@ describe('LeaveSettings — refonte des règles', () => {
   it('pré-remplit la date d’effet au 1er janvier de l’année en cours et les valeurs par défaut', async () => {
     configsMock.mockResolvedValue([])
     render(<LeaveSettings />)
-    await waitFor(() => expect(configsMock).toHaveBeenCalled())
+    await openCreateForm()
 
     const effectiveDate = (document.getElementById('LeaveSettings.config.effectiveDate') as HTMLInputElement).value
     const parsed = parseDateField(effectiveDate)
@@ -222,7 +228,7 @@ describe('LeaveSettings — refonte des règles', () => {
   it('affiche les champs d’expiration selon la politique choisie', async () => {
     configsMock.mockResolvedValue([])
     render(<LeaveSettings />)
-    await waitFor(() => expect(configsMock).toHaveBeenCalled())
+    await openCreateForm()
 
     const policy = document.getElementById('LeaveSettings.config.expirationPolicy') as HTMLSelectElement
     expect(document.getElementById('LeaveSettings.config.expirationMonths')).not.toBeNull()
@@ -241,7 +247,7 @@ describe('LeaveSettings — refonte des règles', () => {
   it('n’affiche le maximum d’anticipation que si le solde négatif est autorisé', async () => {
     configsMock.mockResolvedValue([])
     render(<LeaveSettings />)
-    await waitFor(() => expect(configsMock).toHaveBeenCalled())
+    await openCreateForm()
 
     expect(document.getElementById('LeaveSettings.config.negativeLimit')).not.toBeNull()
     fireEvent.click(document.getElementById('LeaveSettings.config.negativeAllowed') as HTMLInputElement)
@@ -251,7 +257,7 @@ describe('LeaveSettings — refonte des règles', () => {
   it('n’affiche les champs de report que si le report est autorisé', async () => {
     configsMock.mockResolvedValue([])
     render(<LeaveSettings />)
-    await waitFor(() => expect(configsMock).toHaveBeenCalled())
+    await openCreateForm()
 
     expect(document.getElementById('LeaveSettings.config.carryoverMax')).toBeNull()
     fireEvent.click(document.getElementById('LeaveSettings.config.carryoverAllowed') as HTMLInputElement)
@@ -262,7 +268,7 @@ describe('LeaveSettings — refonte des règles', () => {
   it('affiche les champs de cycle personnalisé lorsque la période est personnalisée', async () => {
     configsMock.mockResolvedValue([])
     render(<LeaveSettings />)
-    await waitFor(() => expect(configsMock).toHaveBeenCalled())
+    await openCreateForm()
 
     expect(document.getElementById('LeaveSettings.config.referenceStartMonth')).toBeNull()
     fireEvent.change(document.getElementById('LeaveSettings.config.referencePeriod') as HTMLSelectElement, {
@@ -270,6 +276,31 @@ describe('LeaveSettings — refonte des règles', () => {
     })
     expect(document.getElementById('LeaveSettings.config.referenceStartMonth')).not.toBeNull()
     expect(document.getElementById('LeaveSettings.config.referenceStartDay')).not.toBeNull()
+  })
+
+  it('masque le formulaire par défaut et bascule + et Modifier en Annuler', async () => {
+    configsMock.mockResolvedValue([config()])
+    render(<LeaveSettings />)
+    await waitForRow()
+
+    expect(document.getElementById('LeaveSettings.config')).toBeNull()
+    const addButton = document.getElementById('LeaveSettings.config.ajouter') as HTMLElement
+    expect(addButton).toHaveAttribute('title', 'Ajouter')
+    fireEvent.click(addButton)
+    expect(document.getElementById('LeaveSettings.config')).not.toBeNull()
+    expect(addButton).toHaveAttribute('title', 'Annuler')
+    fireEvent.click(addButton)
+    expect(document.getElementById('LeaveSettings.config')).toBeNull()
+    expect(addButton).toHaveAttribute('title', 'Ajouter')
+
+    const editButton = document.getElementById('LeaveSettings.configs.1.modifier') as HTMLElement
+    expect(editButton).toHaveAttribute('title', 'Modifier')
+    fireEvent.click(editButton)
+    expect(document.getElementById('LeaveSettings.config')).not.toBeNull()
+    expect(editButton).toHaveAttribute('title', 'Annuler')
+    fireEvent.click(editButton)
+    expect(document.getElementById('LeaveSettings.config')).toBeNull()
+    expect(editButton).toHaveAttribute('title', 'Modifier')
   })
 
   it('modifie une configuration existante en pré-remplissant le formulaire', async () => {
@@ -300,7 +331,7 @@ describe('LeaveSettings — refonte des règles', () => {
   it('refuse une quantité acquise nulle et nettoie le signe négatif', async () => {
     configsMock.mockResolvedValue([])
     render(<LeaveSettings />)
-    await waitFor(() => expect(configsMock).toHaveBeenCalled())
+    await openCreateForm()
     const amount = document.getElementById('LeaveSettings.config.amount') as HTMLInputElement
 
     fireEvent.change(amount, { target: { value: '-1' } })
@@ -317,7 +348,7 @@ describe('LeaveSettings — refonte des règles', () => {
   it('refuse une durée d’expiration hors bornes', async () => {
     configsMock.mockResolvedValue([])
     render(<LeaveSettings />)
-    await waitFor(() => expect(configsMock).toHaveBeenCalled())
+    await openCreateForm()
 
     fireEvent.change(document.getElementById('LeaveSettings.config.amount') as HTMLInputElement, {
       target: { value: '5' },
@@ -338,7 +369,7 @@ describe('LeaveSettings — refonte des règles', () => {
     configsMock.mockResolvedValue([])
     saveConfigMock.mockResolvedValue(config())
     render(<LeaveSettings />)
-    await waitFor(() => expect(configsMock).toHaveBeenCalled())
+    await openCreateForm()
 
     fireEvent.change(document.getElementById('LeaveSettings.config.amount') as HTMLInputElement, {
       target: { value: '5' },
@@ -358,7 +389,7 @@ describe('LeaveSettings — refonte des règles', () => {
   it('refuse une date de fin antérieure à la date d’effet', async () => {
     configsMock.mockResolvedValue([])
     render(<LeaveSettings />)
-    await waitFor(() => expect(configsMock).toHaveBeenCalled())
+    await openCreateForm()
 
     fireEvent.change(document.getElementById('LeaveSettings.config.effectiveDate') as HTMLInputElement, {
       target: { value: '2026-06-01' },
@@ -378,7 +409,7 @@ describe('LeaveSettings — refonte des règles', () => {
     configsMock.mockResolvedValue([])
     saveConfigMock.mockResolvedValue(config())
     render(<LeaveSettings />)
-    await waitFor(() => expect(configsMock).toHaveBeenCalled())
+    await openCreateForm()
 
     fireEvent.change(document.getElementById('LeaveSettings.config.amount') as HTMLInputElement, {
       target: { value: '5' },

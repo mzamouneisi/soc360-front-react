@@ -5,10 +5,9 @@ import { leaveApi } from '../api/leave'
 import { ApiError } from '../api/client'
 import { useAsync } from '../lib/useAsync'
 import { useSoc } from '../soc/SocContext'
-import { Button, Card, Field, Input, RefreshButton, Select } from '../components/ui'
+import { Card, Field, IconButton, Input, RefreshButton, Select } from '../components/ui'
 import { PositifInput, StrictPositifInput } from '../components/PositifInput'
 import { ErrorBlock, LoadingBlock, PageHeader, Pagination, Table } from '../components/data'
-import { Icon } from '../components/icons'
 import { dialog } from '../components/dialog'
 import { formatDate, formatDateTime } from '../lib/format'
 import { filterRows } from '../lib/tableSearch'
@@ -157,6 +156,7 @@ export function LeaveSettings() {
   )
   const [form, setForm] = useState(emptyForm)
   const [editingId, setEditingId] = useState<number | null>(null)
+  const [formOpen, setFormOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [togglingId, setTogglingId] = useState<number | null>(null)
@@ -169,6 +169,14 @@ export function LeaveSettings() {
     setForm(emptyForm())
     setEditingId(null)
     setFormError(null)
+    setFormOpen(false)
+  }
+
+  function openCreate() {
+    setForm(emptyForm())
+    setEditingId(null)
+    setFormError(null)
+    setFormOpen(true)
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -272,12 +280,14 @@ export function LeaveSettings() {
     setEditingId(config.id)
     setForm(formFromConfig(config))
     setFormError(null)
+    setFormOpen(true)
   }
 
   function startDuplicate(config: LeaveConfigDto) {
     setEditingId(null)
     setForm({ ...formFromConfig(config), effectiveDate: defaultEffectiveDate(), active: true })
     setFormError(null)
+    setFormOpen(true)
   }
 
   async function toggleActive(config: LeaveConfigDto) {
@@ -322,6 +332,292 @@ export function LeaveSettings() {
       {error && <ErrorBlock id="LeaveSettings.error" message={error} />}
       {loading && <LoadingBlock />}
 
+      <Card id="LeaveSettings.configs" className="mb-6 p-5">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 id="LeaveSettings.configs.title" className="text-lg font-semibold text-gray-800">Configurations existantes</h2>
+          <IconButton
+            id="LeaveSettings.config.ajouter"
+            icon={formOpen && editingId === null ? 'cancel' : 'add'}
+            label={formOpen && editingId === null ? 'Annuler' : 'Ajouter'}
+            variant={formOpen && editingId === null ? 'neutral' : 'new'}
+            onClick={() => {
+              if (formOpen && editingId === null) {
+                resetForm()
+              } else {
+                openCreate()
+              }
+            }}
+          />
+        </div>
+        <Table
+          paginate
+          paginationId="LeaveSettings.configs"
+          searchId="LeaveSettings.configs.search"
+          rowKey={(config) => config.id}
+          rows={configs ?? []}
+          empty={<p id="LeaveSettings.configs.empty" className="text-gray-400">Aucune configuration</p>}
+          searchableText={(config) => [
+            config.leaveType,
+            formatDate(config.effectiveDate),
+            config.endDate ? formatDate(config.endDate) : '',
+            config.accrualAmount,
+            FREQUENCY_LABELS[config.accrualFrequency],
+            MODE_LABELS[config.acquisitionMode],
+            REFERENCE_LABELS[config.referencePeriod],
+            referenceSummary(config),
+            EXPIRATION_LABELS[config.expirationPolicy],
+            expirationSummary(config),
+            reportSummary(config),
+            config.negativeAllowed ? `${config.negativeLimit}` : 'Non autorisé',
+            config.active ? 'Actif' : 'Inactif',
+          ].join(' ')}
+          columns={[
+            {
+              key: 'LeaveSettings.configs.col.type',
+              label: 'Type',
+              render: (config) => (
+                <span id={`LeaveSettings.configs.${config.id}.param.type`} className="font-medium">
+                  {config.leaveType}
+                </span>
+              ),
+            },
+            {
+              key: 'LeaveSettings.configs.col.effectiveDate',
+              label: "Date d'effet",
+              render: (config) => (
+                <span id={`LeaveSettings.configs.${config.id}.param.effectiveDate`}>
+                  {formatDate(config.effectiveDate)}
+                </span>
+              ),
+            },
+            {
+              key: 'LeaveSettings.configs.col.endDate',
+              label: "Fin d'application",
+              render: (config) => (
+                <span id={`LeaveSettings.configs.${config.id}.param.endDate`}>
+                  {config.endDate ? formatDate(config.endDate) : '—'}
+                </span>
+              ),
+            },
+            {
+              key: 'LeaveSettings.configs.col.acquisition',
+              label: 'Acquisition',
+              render: (config) => (
+                <span id={`LeaveSettings.configs.${config.id}.param.acquisition`}>
+                  {config.accrualAmount} j — {FREQUENCY_LABELS[config.accrualFrequency]}
+                  {config.accrualFrequency !== 'ONCE' && ` (${MODE_LABELS[config.acquisitionMode]})`}
+                </span>
+              ),
+            },
+            {
+              key: 'LeaveSettings.configs.col.reference',
+              label: 'Période de référence',
+              render: (config) => (
+                <span id={`LeaveSettings.configs.${config.id}.param.reference`}>
+                  {referenceSummary(config)}
+                </span>
+              ),
+            },
+            {
+              key: 'LeaveSettings.configs.col.expiration',
+              label: 'Expiration',
+              render: (config) => (
+                <span id={`LeaveSettings.configs.${config.id}.param.expiration`}>
+                  {expirationSummary(config)}
+                </span>
+              ),
+            },
+            {
+              key: 'LeaveSettings.configs.col.report',
+              label: 'Report',
+              render: (config) => (
+                <span id={`LeaveSettings.configs.${config.id}.param.report`}>
+                  {reportSummary(config)}
+                </span>
+              ),
+            },
+            {
+              key: 'LeaveSettings.configs.col.negative',
+              label: 'Anticipation',
+              render: (config) => (
+                <span id={`LeaveSettings.configs.${config.id}.param.negative`}>
+                  {config.negativeAllowed ? `${config.negativeLimit} j` : 'Non autorisé'}
+                </span>
+              ),
+            },
+            {
+              key: 'LeaveSettings.configs.col.active',
+              label: 'Statut',
+              render: (config) => (
+                <span id={`LeaveSettings.configs.${config.id}.statut`}>
+                  {config.active ? 'Actif' : 'Inactif'}
+                </span>
+              ),
+            },
+            {
+              key: 'LeaveSettings.configs.col.actions',
+              label: 'Actions',
+              render: (config) => (
+                <div className="flex flex-wrap gap-2">
+                  <IconButton
+                    id={`LeaveSettings.configs.${config.id}.modifier`}
+                    icon={formOpen && editingId === config.id ? 'cancel' : 'edit'}
+                    label={formOpen && editingId === config.id ? 'Annuler' : 'Modifier'}
+                    variant={formOpen && editingId === config.id ? 'neutral' : 'primary'}
+                    onClick={() => {
+                      if (formOpen && editingId === config.id) {
+                        resetForm()
+                      } else {
+                        startEdit(config)
+                      }
+                    }}
+                  />
+                  <IconButton
+                    id={`LeaveSettings.configs.${config.id}.dupliquer`}
+                    icon="copy"
+                    label="Dupliquer"
+                    variant="neutral"
+                    onClick={() => startDuplicate(config)}
+                  />
+                  <IconButton
+                    id={`LeaveSettings.configs.${config.id}.toggle`}
+                    icon={config.active ? 'toggleOn' : 'toggleOff'}
+                    label={config.active ? 'Désactiver' : 'Activer'}
+                    variant={config.active ? 'disable' : 'ok'}
+                    disabled={togglingId === config.id}
+                    onClick={() => void toggleActive(config)}
+                  />
+                  <IconButton
+                    id={`LeaveSettings.configs.${config.id}.historique.toggle`}
+                    icon="history"
+                    label={historyOpen[config.id] ? "Masquer l'historique" : "Afficher l'historique"}
+                    variant="history"
+                    onClick={() =>
+                      setHistoryOpen((prev) => ({ ...prev, [config.id]: !prev[config.id] }))
+                    }
+                  />
+                  <IconButton
+                    id={`LeaveSettings.configs.${config.id}.supprimerCascade`}
+                    icon="delete"
+                    label="Supprimer en cascade"
+                    variant="danger"
+                    disabled={deletingId === config.id}
+                    title="Supprimer la configuration et tous ses droits acquis"
+                    onClick={() => void removeConfigCascade(config)}
+                  />
+                </div>
+              ),
+            },
+          ]}
+        />
+
+        {(configs ?? []).filter((config) => historyOpen[config.id]).map((config) => {
+          const search = historySearches[config.id] ?? ''
+          const filteredActivations = filterRows(
+            config.activations,
+            search,
+            (a) => `${a.actionDate} ${a.action} ${a.userName ?? ''}`,
+          )
+          const totalPages = Math.max(1, Math.ceil(filteredActivations.length / HISTORY_PAGE_SIZE))
+          const page = Math.min(historyPages[config.id] ?? 0, totalPages - 1)
+          const pageItems = filteredActivations.slice(
+            page * HISTORY_PAGE_SIZE,
+            page * HISTORY_PAGE_SIZE + HISTORY_PAGE_SIZE,
+          )
+          return (
+            <div
+              id={`LeaveSettings.configs.${config.id}.historique`}
+              key={config.id}
+              className="mt-3 rounded border border-gray-100 px-3 py-2 text-sm text-gray-700"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p id={`LeaveSettings.configs.${config.id}.historique.titre`} className="text-xs font-semibold text-gray-600">
+                  Historique d'activation / désactivation — {config.leaveType} ({formatDate(config.effectiveDate)})
+                </p>
+                <IconButton
+                  id={`LeaveSettings.configs.${config.id}.historique.fermer`}
+                  icon="close"
+                  label="Fermer"
+                  variant="neutral"
+                  onClick={() => setHistoryOpen((prev) => ({ ...prev, [config.id]: false }))}
+                />
+              </div>
+              {config.activations.length > 0 && (
+                <div className="mt-1 max-w-xs">
+                  <Input
+                    id={`LeaveSettings.configs.${config.id}.historique.search`}
+                    type="search"
+                    className="!py-1 !text-xs"
+                    placeholder={tr('common.searchPlaceholder')}
+                    aria-label={tr('common.searchPlaceholder')}
+                    value={search}
+                    onChange={(e) =>
+                      setHistorySearches((prev) => ({ ...prev, [config.id]: e.target.value }))
+                    }
+                  />
+                </div>
+              )}
+              {config.activations.length > 0 && filteredActivations.length === 0 && (
+                <p id={`LeaveSettings.configs.${config.id}.historique.search.empty`} className="mt-1 text-xs text-gray-400">
+                  {tr('common.noResults')}
+                </p>
+              )}
+              {config.activations.length > 0 ? (
+                <>
+                  <table
+                    id={`LeaveSettings.configs.${config.id}.historique.table`}
+                    className="mt-1 text-xs"
+                    style={{ width: '440px', maxWidth: '100%' }}
+                  >
+                    <colgroup>
+                      <col style={{ width: '150px' }} />
+                      <col style={{ width: '110px' }} />
+                      <col style={{ width: '180px' }} />
+                    </colgroup>
+                    <thead>
+                      <tr className="text-left text-gray-500">
+                        <th id={`LeaveSettings.configs.${config.id}.historique.date.titre`} className="px-2 py-1">Date</th>
+                        <th id={`LeaveSettings.configs.${config.id}.historique.statut.titre`} className="px-2 py-1">Statut</th>
+                        <th id={`LeaveSettings.configs.${config.id}.historique.user.titre`} className="px-2 py-1">Utilisateur</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pageItems.map((activation) => (
+                        <tr id={`LeaveSettings.configs.${config.id}.historique.row.${activation.id}`} key={activation.id}>
+                          <td id={`LeaveSettings.configs.${config.id}.historique.row.${activation.id}.date`} className="px-2 py-1">
+                            {formatDateTime(activation.actionDate)}
+                          </td>
+                          <td id={`LeaveSettings.configs.${config.id}.historique.row.${activation.id}.statut`} className="px-2 py-1">
+                            {activation.action === 'ACTIVATION' ? 'Activation' : 'Désactivation'}
+                          </td>
+                          <td id={`LeaveSettings.configs.${config.id}.historique.row.${activation.id}.user`} className="px-2 py-1">
+                            {activation.userName ?? '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <div style={{ width: '440px', maxWidth: '100%' }}>
+                    <Pagination
+                      page={page}
+                      totalPages={totalPages}
+                      total={filteredActivations.length}
+                      onChange={(next) =>
+                        setHistoryPages((prev) => ({ ...prev, [config.id]: next }))
+                      }
+                      idPrefix={`LeaveSettings.configs.${config.id}.historique.pagination`}
+                    />
+                  </div>
+                </>
+              ) : (
+                <p id={`LeaveSettings.configs.${config.id}.historique.vide`} className="text-xs text-gray-400">Aucun historique</p>
+              )}
+            </div>
+          )
+        })}
+      </Card>
+
+      {formOpen && (
       <div id="LeaveSettings.config" className="mb-6">
         <h3 id="LeaveSettings.config.title" className="mb-3 text-sm font-semibold text-gray-700">
           {isEdit ? 'Modifier une configuration de droits' : 'Nouvelle configuration de droits'}
@@ -495,289 +791,29 @@ export function LeaveSettings() {
           </p>
 
           <div className="flex gap-2">
-            <Button type="submit" id="LeaveSettings.config.submit" disabled={saving}>{saving ? '...' : 'Enregistrer'}</Button>
+            <IconButton
+              id="LeaveSettings.config.submit"
+              icon="save"
+              label="Enregistrer"
+              variant="primary"
+              type="submit"
+              disabled={saving}
+              loading={saving}
+            />
             {isEdit && (
-              <Button type="button" id="LeaveSettings.config.cancel" variant="neutral" onClick={resetForm}>
-                Annuler
-              </Button>
+              <IconButton
+                id="LeaveSettings.config.cancel"
+                icon="cancel"
+                label="Annuler"
+                variant="neutral"
+                type="button"
+                onClick={resetForm}
+              />
             )}
           </div>
         </form>
       </div>
-
-      <Card id="LeaveSettings.configs" className="mb-6 p-5">
-        <h2 id="LeaveSettings.configs.title" className="mb-3 text-lg font-semibold text-gray-800">Configurations existantes</h2>
-        <Table
-          paginate
-          paginationId="LeaveSettings.configs"
-          searchId="LeaveSettings.configs.search"
-          rowKey={(config) => config.id}
-          rows={configs ?? []}
-          empty={<p id="LeaveSettings.configs.empty" className="text-gray-400">Aucune configuration</p>}
-          searchableText={(config) => [
-            config.leaveType,
-            formatDate(config.effectiveDate),
-            config.endDate ? formatDate(config.endDate) : '',
-            config.accrualAmount,
-            FREQUENCY_LABELS[config.accrualFrequency],
-            MODE_LABELS[config.acquisitionMode],
-            REFERENCE_LABELS[config.referencePeriod],
-            referenceSummary(config),
-            EXPIRATION_LABELS[config.expirationPolicy],
-            expirationSummary(config),
-            reportSummary(config),
-            config.negativeAllowed ? `${config.negativeLimit}` : 'Non autorisé',
-            config.active ? 'Actif' : 'Inactif',
-          ].join(' ')}
-          columns={[
-            {
-              key: 'LeaveSettings.configs.col.type',
-              label: 'Type',
-              render: (config) => (
-                <span id={`LeaveSettings.configs.${config.id}.param.type`} className="font-medium">
-                  {config.leaveType}
-                </span>
-              ),
-            },
-            {
-              key: 'LeaveSettings.configs.col.effectiveDate',
-              label: "Date d'effet",
-              render: (config) => (
-                <span id={`LeaveSettings.configs.${config.id}.param.effectiveDate`}>
-                  {formatDate(config.effectiveDate)}
-                </span>
-              ),
-            },
-            {
-              key: 'LeaveSettings.configs.col.endDate',
-              label: "Fin d'application",
-              render: (config) => (
-                <span id={`LeaveSettings.configs.${config.id}.param.endDate`}>
-                  {config.endDate ? formatDate(config.endDate) : '—'}
-                </span>
-              ),
-            },
-            {
-              key: 'LeaveSettings.configs.col.acquisition',
-              label: 'Acquisition',
-              render: (config) => (
-                <span id={`LeaveSettings.configs.${config.id}.param.acquisition`}>
-                  {config.accrualAmount} j — {FREQUENCY_LABELS[config.accrualFrequency]}
-                  {config.accrualFrequency !== 'ONCE' && ` (${MODE_LABELS[config.acquisitionMode]})`}
-                </span>
-              ),
-            },
-            {
-              key: 'LeaveSettings.configs.col.reference',
-              label: 'Période de référence',
-              render: (config) => (
-                <span id={`LeaveSettings.configs.${config.id}.param.reference`}>
-                  {referenceSummary(config)}
-                </span>
-              ),
-            },
-            {
-              key: 'LeaveSettings.configs.col.expiration',
-              label: 'Expiration',
-              render: (config) => (
-                <span id={`LeaveSettings.configs.${config.id}.param.expiration`}>
-                  {expirationSummary(config)}
-                </span>
-              ),
-            },
-            {
-              key: 'LeaveSettings.configs.col.report',
-              label: 'Report',
-              render: (config) => (
-                <span id={`LeaveSettings.configs.${config.id}.param.report`}>
-                  {reportSummary(config)}
-                </span>
-              ),
-            },
-            {
-              key: 'LeaveSettings.configs.col.negative',
-              label: 'Anticipation',
-              render: (config) => (
-                <span id={`LeaveSettings.configs.${config.id}.param.negative`}>
-                  {config.negativeAllowed ? `${config.negativeLimit} j` : 'Non autorisé'}
-                </span>
-              ),
-            },
-            {
-              key: 'LeaveSettings.configs.col.active',
-              label: 'Statut',
-              render: (config) => (
-                <span id={`LeaveSettings.configs.${config.id}.statut`}>
-                  {config.active ? 'Actif' : 'Inactif'}
-                </span>
-              ),
-            },
-            {
-              key: 'LeaveSettings.configs.col.actions',
-              label: 'Actions',
-              render: (config) => (
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    id={`LeaveSettings.configs.${config.id}.modifier`}
-                    type="button"
-                    className="!w-auto !px-2 !py-1 !text-xs"
-                    onClick={() => startEdit(config)}
-                  >
-                    Modifier
-                  </Button>
-                  <Button
-                    id={`LeaveSettings.configs.${config.id}.dupliquer`}
-                    type="button"
-                    className="!w-auto !px-2 !py-1 !text-xs"
-                    onClick={() => startDuplicate(config)}
-                  >
-                    Dupliquer
-                  </Button>
-                  <Button
-                    id={`LeaveSettings.configs.${config.id}.toggle`}
-                    type="button"
-                    disabled={togglingId === config.id}
-                    className="!w-auto !px-2 !py-1 !text-xs"
-                    onClick={() => void toggleActive(config)}
-                  >
-                    {config.active ? 'Désactiver' : 'Activer'}
-                  </Button>
-                  <Button
-                    id={`LeaveSettings.configs.${config.id}.historique.toggle`}
-                    type="button"
-                    className="!w-auto !px-2 !py-1 !text-xs"
-                    aria-label="Historique"
-                    title={historyOpen[config.id] ? "Masquer l'historique" : "Afficher l'historique"}
-                    onClick={() =>
-                      setHistoryOpen((prev) => ({ ...prev, [config.id]: !prev[config.id] }))
-                    }
-                  >
-                    <Icon name="history" className="h-4 w-4" />
-                    Historique
-                  </Button>
-                  <Button
-                    id={`LeaveSettings.configs.${config.id}.supprimerCascade`}
-                    type="button"
-                    variant="danger"
-                    disabled={deletingId === config.id}
-                    className="!w-auto !px-2 !py-1 !text-xs"
-                    title="Supprimer la configuration et tous ses droits acquis"
-                    onClick={() => void removeConfigCascade(config)}
-                  >
-                    Supprimer en cascade
-                  </Button>
-                </div>
-              ),
-            },
-          ]}
-        />
-
-        {(configs ?? []).filter((config) => historyOpen[config.id]).map((config) => {
-          const search = historySearches[config.id] ?? ''
-          const filteredActivations = filterRows(
-            config.activations,
-            search,
-            (a) => `${a.actionDate} ${a.action} ${a.userName ?? ''}`,
-          )
-          const totalPages = Math.max(1, Math.ceil(filteredActivations.length / HISTORY_PAGE_SIZE))
-          const page = Math.min(historyPages[config.id] ?? 0, totalPages - 1)
-          const pageItems = filteredActivations.slice(
-            page * HISTORY_PAGE_SIZE,
-            page * HISTORY_PAGE_SIZE + HISTORY_PAGE_SIZE,
-          )
-          return (
-            <div
-              id={`LeaveSettings.configs.${config.id}.historique`}
-              key={config.id}
-              className="mt-3 rounded border border-gray-100 px-3 py-2 text-sm text-gray-700"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p id={`LeaveSettings.configs.${config.id}.historique.titre`} className="text-xs font-semibold text-gray-600">
-                  Historique d'activation / désactivation — {config.leaveType} ({formatDate(config.effectiveDate)})
-                </p>
-                <Button
-                  id={`LeaveSettings.configs.${config.id}.historique.fermer`}
-                  type="button"
-                  className="!w-auto !px-2 !py-1 !text-xs"
-                  onClick={() => setHistoryOpen((prev) => ({ ...prev, [config.id]: false }))}
-                >
-                  Fermer
-                </Button>
-              </div>
-              {config.activations.length > 0 && (
-                <div className="mt-1 max-w-xs">
-                  <Input
-                    id={`LeaveSettings.configs.${config.id}.historique.search`}
-                    type="search"
-                    className="!py-1 !text-xs"
-                    placeholder={tr('common.searchPlaceholder')}
-                    aria-label={tr('common.searchPlaceholder')}
-                    value={search}
-                    onChange={(e) =>
-                      setHistorySearches((prev) => ({ ...prev, [config.id]: e.target.value }))
-                    }
-                  />
-                </div>
-              )}
-              {config.activations.length > 0 && filteredActivations.length === 0 && (
-                <p id={`LeaveSettings.configs.${config.id}.historique.search.empty`} className="mt-1 text-xs text-gray-400">
-                  {tr('common.noResults')}
-                </p>
-              )}
-              {config.activations.length > 0 ? (
-                <>
-                  <table
-                    id={`LeaveSettings.configs.${config.id}.historique.table`}
-                    className="mt-1 text-xs"
-                    style={{ width: '440px', maxWidth: '100%' }}
-                  >
-                    <colgroup>
-                      <col style={{ width: '150px' }} />
-                      <col style={{ width: '110px' }} />
-                      <col style={{ width: '180px' }} />
-                    </colgroup>
-                    <thead>
-                      <tr className="text-left text-gray-500">
-                        <th id={`LeaveSettings.configs.${config.id}.historique.date.titre`} className="px-2 py-1">Date</th>
-                        <th id={`LeaveSettings.configs.${config.id}.historique.statut.titre`} className="px-2 py-1">Statut</th>
-                        <th id={`LeaveSettings.configs.${config.id}.historique.user.titre`} className="px-2 py-1">Utilisateur</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pageItems.map((activation) => (
-                        <tr id={`LeaveSettings.configs.${config.id}.historique.row.${activation.id}`} key={activation.id}>
-                          <td id={`LeaveSettings.configs.${config.id}.historique.row.${activation.id}.date`} className="px-2 py-1">
-                            {formatDateTime(activation.actionDate)}
-                          </td>
-                          <td id={`LeaveSettings.configs.${config.id}.historique.row.${activation.id}.statut`} className="px-2 py-1">
-                            {activation.action === 'ACTIVATION' ? 'Activation' : 'Désactivation'}
-                          </td>
-                          <td id={`LeaveSettings.configs.${config.id}.historique.row.${activation.id}.user`} className="px-2 py-1">
-                            {activation.userName ?? '—'}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  <div style={{ width: '440px', maxWidth: '100%' }}>
-                    <Pagination
-                      page={page}
-                      totalPages={totalPages}
-                      total={filteredActivations.length}
-                      onChange={(next) =>
-                        setHistoryPages((prev) => ({ ...prev, [config.id]: next }))
-                      }
-                      idPrefix={`LeaveSettings.configs.${config.id}.historique.pagination`}
-                    />
-                  </div>
-                </>
-              ) : (
-                <p id={`LeaveSettings.configs.${config.id}.historique.vide`} className="text-xs text-gray-400">Aucun historique</p>
-              )}
-            </div>
-          )
-        })}
-      </Card>
+      )}
     </div>
   )
 }
