@@ -55,6 +55,7 @@ export function Facturation() {
   const [savingCard, setSavingCard] = useState(false)
   const [cardError, setCardError] = useState<string | null>(null)
   const [editingCardId, setEditingCardId] = useState<number | null>(null)
+  const [cardFormOpen, setCardFormOpen] = useState(false)
   const [togglingPayment, setTogglingPayment] = useState(false)
   const [togglingAutoRenew, setTogglingAutoRenew] = useState(false)
   const [savingTestInterval, setSavingTestInterval] = useState(false)
@@ -257,6 +258,20 @@ export function Facturation() {
     }
   }
 
+  function openCreateCard() {
+    setEditingCardId(null)
+    setCardForm({
+      holder: companyCards?.find((card) => card.defaultCard)?.holder
+        || companyCards?.[0]?.holder
+        || [user?.firstName, user?.lastName].filter(Boolean).join(' '),
+      number: '',
+      expiry: '',
+      cvc: '',
+    })
+    setCardError(null)
+    setCardFormOpen(true)
+  }
+
   function startEditCard(card: { id: number; holder: string; expiryMonth: number; expiryYear: number }) {
     setEditingCardId(card.id)
     setCardForm({
@@ -266,12 +281,14 @@ export function Facturation() {
       cvc: '',
     })
     setCardError(null)
+    setCardFormOpen(true)
   }
 
   function cancelEditCard() {
     setEditingCardId(null)
     setCardForm({ holder: '', number: '', expiry: '', cvc: '' })
     setCardError(null)
+    setCardFormOpen(false)
   }
 
   async function saveCard(event: FormEvent) {
@@ -309,6 +326,7 @@ export function Facturation() {
       }
       setEditingCardId(null)
       setCardForm((current) => ({ ...current, number: '', cvc: '' }))
+      setCardFormOpen(false)
       reloadCards()
       void dialog.success(tr('Facturation.carte.enregistree'))
     } catch (err) {
@@ -504,9 +522,19 @@ export function Facturation() {
           </div>
 
           <Card id="Facturation.card.companyCard" className="mt-6 p-5">
-            <h3 id="Facturation.carte.titre" className="text-lg font-semibold text-gray-900">
-              {tr('Facturation.carte.titre')}
-            </h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 id="Facturation.carte.titre" className="text-lg font-semibold text-gray-900">
+                {tr('Facturation.carte.titre')}
+              </h3>
+              <InlineButton
+                id="Facturation.carte.ajouter"
+                title={tr('Facturation.cartes.ajouter')}
+                aria-label={tr('Facturation.cartes.ajouter')}
+                onClick={openCreateCard}
+              >
+                +
+              </InlineButton>
+            </div>
             {(companyCards ?? []).length === 0 ? (
               <p id="Facturation.carte.aucune" className="mt-2 text-sm text-amber-700">
                 {tr('Facturation.carte.aucune')}
@@ -531,9 +559,15 @@ export function Facturation() {
                       <span className="flex flex-wrap gap-2">
                         <InlineButton
                           id={`Facturation.carte.${card.id}.edit`}
-                          onClick={() => startEditCard(card)}
+                          onClick={() => {
+                            if (cardFormOpen && editingCardId === card.id) {
+                              cancelEditCard()
+                            } else {
+                              startEditCard(card)
+                            }
+                          }}
                         >
-                          {tr('common.edit')}
+                          {cardFormOpen && editingCardId === card.id ? tr('common.cancel') : tr('common.edit')}
                         </InlineButton>
                         {!card.defaultCard && card.active && (
                           <InlineButton id={`Facturation.carte.${card.id}.setDefault`} onClick={() => void makeDefaultCard(card.id)}>
@@ -554,9 +588,10 @@ export function Facturation() {
                 })}
               </ul>
             )}
+            {cardFormOpen && (
             <form id="Facturation.carte.form" className="mt-3 space-y-3" onSubmit={(event) => void saveCard(event)}>
               <h4 id="Facturation.carte.form.titre" className="text-sm font-semibold text-gray-800">
-                {editingCardId != null ? tr('Facturation.cartes.modifier') : tr('Facturation.carte.titre')}
+                {editingCardId != null ? tr('Facturation.cartes.modifier') : tr('Facturation.cartes.ajouter')}
               </h4>
               {editingCardId != null && (
                 <p id="Facturation.carte.form.renseignerNumero" className="text-xs text-amber-700">
@@ -619,6 +654,7 @@ export function Facturation() {
                 )}
               </div>
             </form>
+            )}
           </Card>
 
           <Card id="Facturation.payCard" className="mt-6 p-5">
