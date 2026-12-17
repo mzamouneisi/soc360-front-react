@@ -115,13 +115,15 @@ function consultant(overrides: Partial<ConsultantDto> = {}): ConsultantDto {
     hasPhoto: false,
     rttEligible: true,
     rttEligibleDate: '2020-01-01',
+    note: null,
+    urlLinkedin: null,
     ...overrides,
   }
 }
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={['/consultants']}>
+    <MemoryRouter initialEntries={['/collaborateurs']}>
       <Consultants />
       <DialogHost />
     </MemoryRouter>,
@@ -357,5 +359,72 @@ describe('Consultants — éligibilité RTT', () => {
     fireEvent.keyDown(hireInput, { key: 'Enter', code: 'Enter' })
 
     await waitFor(() => expect(rttInput.value).toBe('01/01/2024'))
+  })
+})
+
+describe('Consultants — note, LinkedIn et défilement du formulaire', () => {
+  it('affiche et enregistre la note et l’URL LinkedIn avec un formulaire défilant', async () => {
+    userMock.value = responsibleUser
+    findAllMock.mockResolvedValue({
+      items: [consultant({
+        note: 'Note existante',
+        urlLinkedin: 'https://www.linkedin.com/in/jdoe',
+      })],
+      total: 1,
+      page: 0,
+      size: 5,
+      totalPages: 1,
+    })
+    updateMock.mockResolvedValue(consultant())
+    renderPage()
+    await screen.findByText('Jean Dupont')
+    fireEvent.click(screen.getByRole('button', { name: 'Modifier' }))
+
+    const scroll = document.getElementById('Consultants.form.scroll')
+    expect(scroll).not.toBeNull()
+    expect(scroll).toHaveClass('overflow-y-auto')
+    expect((document.getElementById('Consultants.note.input') as HTMLTextAreaElement).value).toBe('Note existante')
+    expect((document.getElementById('Consultants.url.linkedin.input') as HTMLInputElement).value)
+      .toBe('https://www.linkedin.com/in/jdoe')
+
+    fireEvent.change(document.getElementById('Consultants.note.input') as HTMLTextAreaElement, {
+      target: { value: 'Nouvelle note' },
+    })
+    fireEvent.change(document.getElementById('Consultants.url.linkedin.input') as HTMLInputElement, {
+      target: { value: 'https://www.linkedin.com/in/jdupont' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
+
+    await waitFor(() => expect(updateMock).toHaveBeenCalled())
+    const payload = updateMock.mock.calls[0][1] as { note: string; urlLinkedin: string }
+    expect(payload.note).toBe('Nouvelle note')
+    expect(payload.urlLinkedin).toBe('https://www.linkedin.com/in/jdupont')
+  })
+})
+
+describe('Consultants — colonnes de la liste', () => {
+  it('affiche la colonne URL LinkedIn sans les colonnes salaire et date d’embauche', async () => {
+    userMock.value = responsibleUser
+    findAllMock.mockResolvedValue({
+      items: [consultant({ urlLinkedin: 'https://www.linkedin.com/in/jdoe', salary: 50000, hireDate: '2020-01-01' })],
+      total: 1,
+      page: 0,
+      size: 5,
+      totalPages: 1,
+    })
+    renderPage()
+    await screen.findByText('Jean Dupont')
+
+    const link = document.getElementById('Consultants.row.10.urlLinkedin') as HTMLAnchorElement
+    expect(link).not.toBeNull()
+    expect(link.getAttribute('href')).toBe('https://www.linkedin.com/in/jdoe')
+    expect(link).toHaveClass('truncate', 'max-w-[180px]')
+    expect(document.getElementById('Consultants.url.linkedin')).not.toBeNull()
+    expect(document.getElementById('Consultants.row.10.salary')).toBeNull()
+    expect(document.getElementById('Consultants.row.10.hireDate')).toBeNull()
+    const mailButton = document.getElementById('Consultants.envoyer.mail.10')
+    expect(mailButton).not.toBeNull()
+    expect(mailButton).toHaveAttribute('title', 'Envoyer mail')
+    expect((mailButton as HTMLButtonElement).disabled).toBe(false)
   })
 })

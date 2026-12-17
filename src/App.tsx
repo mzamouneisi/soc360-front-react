@@ -1,4 +1,4 @@
-import { createBrowserRouter, RouterProvider } from 'react-router-dom'
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 import { ProtectedRoute } from './auth/ProtectedRoute'
 import { AdminRoute } from './auth/AdminRoute'
 import { AdminAccountRoute } from './auth/AdminAccountRoute'
@@ -119,13 +119,14 @@ const router = createBrowserRouter(
               ),
             },
             {
-              path: '/consultants',
+              path: '/collaborateurs',
               element: (
                 <NotConsultantRoute>
                   <Consultants />
                 </NotConsultantRoute>
               ),
             },
+            { path: '/consultants', element: <Navigate to="/collaborateurs" replace /> },
             {
               path: '/activites',
               element: (

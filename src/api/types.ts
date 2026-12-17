@@ -360,6 +360,8 @@ export interface ConsultantDto {
   photoSize?: number | null
   rttEligible: boolean
   rttEligibleDate: string | null
+  note?: string | null
+  urlLinkedin?: string | null
 }
 
 export interface ConsultantRequest {
@@ -390,6 +392,8 @@ export interface ConsultantRequest {
   employee?: boolean | null
   rttEligible?: boolean | null
   rttEligibleDate?: string | null
+  note?: string | null
+  urlLinkedin?: string | null
 }
 
 export interface ConsultantSummary {
@@ -944,6 +948,8 @@ export interface DashboardOverview {
   activeSubscriptions?: number
   consultants?: number
   pendingNoteFrais?: number
+  pendingNoteFraisAmount?: number
+  noteFraisYearTotal?: number
   craYearSubmitted?: number
   craYearValidated?: number
   craYearRejected?: number
@@ -953,6 +959,27 @@ export interface DashboardOverview {
   craTotalDays?: number
   noteFraisStatus?: NoteFraisStatus
   noteFraisTotal?: number
+  noteFraisCount?: number
+  billingQuoteCount?: number
+  billingPendingQuoteCount?: number
+  billingInvoiceCount?: number
+  billingUnpaidAmount?: number
+  billingOverdueInvoiceCount?: number
+  activeCollaborators?: number
+  newCollaboratorsThisMonth?: number
+  craToRemind?: number
+  absentToday?: number
+  clientCount?: number
+  activeClients?: number
+  newClientsThisMonth?: number
+  clientsWithActiveMission?: number
+  projectCount?: number
+  activeProjects?: number
+  newProjectsThisMonth?: number
+  projectsClientCount?: number
+  activeMissions?: number
+  upcomingMissions?: number
+  missionsMonthlyRevenue?: number
 }
 
 export type BillingDocumentType = 'QUOTE' | 'INVOICE'

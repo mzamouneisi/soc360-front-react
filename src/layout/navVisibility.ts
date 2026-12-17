@@ -12,7 +12,7 @@ export const HIDDEN_FOR_CONSULTANT = new Set([
   '/fournisseurs',
   '/projets',
   '/missions',
-  '/consultants',
+  '/collaborateurs',
   '/activites',
   '/types-activites',
   '/facturation',

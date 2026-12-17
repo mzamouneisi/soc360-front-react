@@ -7,7 +7,7 @@ import { ApiError } from '../api/client'
 import { ConsultantAvatar } from '../components/ConsultantAvatar'
 import { ConsultantPhotoField } from '../components/ConsultantPhotoField'
 import { UserDependenciesModal } from '../components/UserDependenciesModal'
-import { Field, IconButton, InlineButton, Input, RefreshButton, Select, Spinner } from '../components/ui'
+import { Field, IconButton, InlineButton, Input, RefreshButton, Select, Spinner, Textarea } from '../components/ui'
 import {
   Badge,
   EmptyState,
@@ -19,7 +19,7 @@ import {
   Table,
 } from '../components/data'
 import { dialog } from '../components/dialog'
-import { formatDate, formatDateTime, formatMoney } from '../lib/format'
+import { formatDateTime } from '../lib/format'
 import { PositifInput } from '../components/PositifInput'
 import { useDynamicTranslate } from '../lib/useDynamicTranslate'
 import { useAsync } from '../lib/useAsync'
@@ -55,6 +55,8 @@ interface FormState {
   employee: boolean
   rttEligible: boolean
   rttEligibleDate: string
+  note: string
+  urlLinkedin: string
 }
 
 const emptyForm: FormState = {
@@ -85,6 +87,8 @@ const emptyForm: FormState = {
   employee: true,
   rttEligible: true,
   rttEligibleDate: '',
+  note: '',
+  urlLinkedin: '',
 }
 
 const PAYMENT_METHODS = ['Virement', 'Prélèvement', 'Chèque', 'Espèces']
@@ -264,6 +268,8 @@ export function Consultants() {
       employee: c.employee,
       rttEligible: c.rttEligible ?? true,
       rttEligibleDate: c.rttEligibleDate ?? c.hireDate ?? '',
+      note: c.note ?? '',
+      urlLinkedin: c.urlLinkedin ?? '',
     })
     setEditing(c)
     setFormError(null)
@@ -333,6 +339,8 @@ export function Consultants() {
         employee: form.employee,
         rttEligible: form.rttEligible,
         rttEligibleDate: form.rttEligibleDate || null,
+        note: form.note.trim() || null,
+        urlLinkedin: form.urlLinkedin.trim() || null,
       }
       if (editing) {
         await consultantsApi.update(editing.id, payload)
@@ -465,6 +473,25 @@ export function Consultants() {
                 ),
               },
               {
+                key: 'Consultants.url.linkedin',
+                label: tr('Consultants.url.linkedin'),
+                render: (c) => c.urlLinkedin ? (
+                  <a
+                    id={`Consultants.row.${c.id}.urlLinkedin`}
+                    href={c.urlLinkedin}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={c.urlLinkedin}
+                    className="block max-w-[180px] truncate text-brand-600 hover:underline"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {c.urlLinkedin}
+                  </a>
+                ) : (
+                  <span id={`Consultants.row.${c.id}.urlLinkedin`} className="block max-w-[180px] truncate text-gray-400">—</span>
+                ),
+              },
+              {
                 key: 'role',
                 label: tr('common.role'),
                 render: (c) => (
@@ -479,13 +506,6 @@ export function Consultants() {
                 render: (c) => <span id={`Consultants.row.${c.id}.manager`}>{c.managerName ?? '—'}</span>,
               },
               {
-                key: 'salary',
-                label: tr('Consultants.salaire.de.base'),
-                render: (c) => (
-                  <span id={`Consultants.row.${c.id}.salary`}>{formatMoney(c.salary, c.currency ?? 'EUR')}</span>
-                ),
-              },
-              {
                 key: 'employee',
                 label: tr('Consultants.salarie.label'),
                 render: (c) => (
@@ -493,11 +513,6 @@ export function Consultants() {
                     {c.employee ? tr('common.yes') : tr('common.no')}
                   </Badge>
                 ),
-              },
-              {
-                key: 'hire',
-                label: tr('Consultants.date.d.embauche'),
-                render: (c) => <span id={`Consultants.row.${c.id}.hireDate`} className="text-gray-500">{formatDate(c.hireDate)}</span>,
               },
               {
                 key: 'active',
@@ -517,6 +532,17 @@ export function Consultants() {
                   return (
                     <div className="flex justify-end gap-1">
                       <IconButton icon="edit" label={tr('common.edit')} variant="primary" onClick={(e) => { e.stopPropagation(); openEdit(c) }} id={`common.edit.${c.id}`} />
+                      <IconButton
+                        icon="mail"
+                        label={tr('Consultants.envoyer.mail')}
+                        variant="neutral"
+                        disabled={!c.email}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          if (c.email) window.location.href = `mailto:${c.email}`
+                        }}
+                        id={`Consultants.envoyer.mail.${c.id}`}
+                      />
                       <IconButton icon="history" label={tr('common.history')} variant="history" onClick={(e) => { e.stopPropagation(); openHistory(c) }} id={`common.history.${c.id}`} />
                       {!isSelf && c.role !== 'ADMIN' && (
                         <IconButton icon="delete" label={tr('common.delete')} variant="danger" onClick={(e) => { e.stopPropagation(); handleDelete(c) }} id={`common.delete.${c.id}`} />
@@ -557,6 +583,7 @@ export function Consultants() {
               ? tr('Consultants.nouveau.manager')
               : tr('Consultants.nouveau.collaborateur')}
         size="lg"
+        scrollBody={false}
         footer={
           <>
             {editing && !(user != null && editing.id === user.id) && editing.role !== 'ADMIN' && (
@@ -578,6 +605,7 @@ export function Consultants() {
           </>
         }
       >
+        <div id="Consultants.form.scroll" className="max-h-[65vh] overflow-y-auto pr-2">
         <form onSubmit={handleSubmit} className="space-y-4">
           {formError && (
             <div id="Consultants.form.error" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
@@ -707,6 +735,25 @@ export function Consultants() {
               <p id="Consultants.adresse.aucun" className="mt-1 text-xs text-gray-500">{tr('Consultants.adresse.aucun')}</p>
             )}
           </Field>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label={tr('Consultants.url.linkedin')} id="Consultants.url.linkedin">
+              <Input
+                id="Consultants.url.linkedin.input"
+                type="url"
+                value={form.urlLinkedin}
+                placeholder="https://www.linkedin.com/in/..."
+                onChange={(e) => setForm({ ...form, urlLinkedin: e.target.value })}
+              />
+            </Field>
+            <Field label={tr('Consultants.note')} id="Consultants.note">
+              <Textarea
+                id="Consultants.note.input"
+                rows={2}
+                value={form.note}
+                onChange={(e) => setForm({ ...form, note: e.target.value })}
+              />
+            </Field>
+          </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label={tr('Consultants.date.d.embauche')} id="Consultants.date.d.embauche">
               <Input
@@ -871,6 +918,7 @@ export function Consultants() {
             </div>
           )}
         </form>
+        </div>
       </Modal>
 
       <Modal

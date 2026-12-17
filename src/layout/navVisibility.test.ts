@@ -24,7 +24,7 @@ describe('isNavItemVisible', () => {
 
   it('applique les restrictions de rôle et de rubriques du consultant', () => {
     expect(
-      isNavItemVisible({ to: '/consultants', roles: ['MANAGER'] }, 'CONSULTANT', 'alice', true),
+      isNavItemVisible({ to: '/collaborateurs', roles: ['MANAGER'] }, 'CONSULTANT', 'alice', true),
     ).toBe(false)
     expect(isNavItemVisible({ to: '/clients' }, 'CONSULTANT', 'alice', true)).toBe(false)
     expect(isNavItemVisible({ to: '/clients' }, 'MANAGER', 'bob', true)).toBe(true)

@@ -143,7 +143,7 @@ export function MainLayout() {
   if (!user) return null
 
   const isAdmin = user.role === 'ADMIN'
-  const _LAST_COMMIT_ = '2026_12_16_15_50_26'
+  const _LAST_COMMIT_ = '2026_12_17_14_12_40'
 
   const sections: NavSection[] = [
     {
@@ -161,7 +161,7 @@ export function MainLayout() {
         { to: '/projets', id: 'nav.projects', label: t('nav.projects'), icon: ICONS.projects },
         { to: '/types-activites', id: 'nav.activityTypes', label: t('nav.activityTypes'), icon: ICONS.activities },
         { to: '/activites', id: 'nav.activities', label: t('nav.activities'), icon: ICONS.activities },
-        { to: '/consultants', id: 'nav.consultants', label: t('nav.consultants'), icon: ICONS.consultants },
+        { to: '/collaborateurs', id: 'nav.consultants', label: t('nav.consultants'), icon: ICONS.consultants },
         { to: '/missions', id: 'nav.missions', label: t('nav.missions'), icon: ICONS.missions },
       ],
     },
