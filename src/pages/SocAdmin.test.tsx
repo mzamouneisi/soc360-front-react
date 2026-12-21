@@ -4,10 +4,11 @@ import { MemoryRouter } from 'react-router-dom'
 import { SocAdmin } from './SocAdmin'
 import type { SocDto, UserDto } from '../api/types'
 
-const { findAllMock, updateMock, confirmMock, userMock, socsMock } = vi.hoisted(() => ({
+const { findAllMock, updateMock, confirmMock, searchSocMock, userMock, socsMock } = vi.hoisted(() => ({
   findAllMock: vi.fn(),
   updateMock: vi.fn(),
   confirmMock: vi.fn().mockResolvedValue(false),
+  searchSocMock: vi.fn(),
   userMock: { value: null as unknown as UserDto },
   socsMock: { value: [] as { id: number; name: string }[] },
 }))
@@ -28,6 +29,12 @@ vi.mock('../api/socs', () => ({
   socsApi: {
     findAll: findAllMock,
     update: updateMock,
+  },
+}))
+
+vi.mock('../api/auth', () => ({
+  authApi: {
+    searchSoc: searchSocMock,
   },
 }))
 
@@ -144,7 +151,7 @@ describe('SocAdmin', () => {
     await screen.findByRole('dialog')
 
     fireEvent.change(document.getElementById('SocAdmin.code.postal.input') as HTMLInputElement, {
-      target: { value: 'abc' },
+      target: { value: '750' },
     })
     fireEvent.click(document.getElementById('common.save') as HTMLElement)
 
@@ -189,5 +196,63 @@ describe('SocAdmin', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
 
     expect(document.getElementById('SocLogo.fieldset')).not.toBeNull()
+  })
+
+  it('affiche une icône d’avertissement si la société est inconnue et des flags sur SIRET/NAF', async () => {
+    userMock.value = adminUser
+    searchSocMock.mockResolvedValue([])
+    findAllMock.mockResolvedValue([soc({
+      siret: '12345678900011',
+      codeNaf: '73.11Z',
+    })])
+
+    render(
+      <MemoryRouter>
+        <SocAdmin />
+      </MemoryRouter>,
+    )
+
+    await screen.findByText('Acme')
+    fireEvent.click(document.getElementById('table.row.1') as HTMLElement)
+    await screen.findByRole('dialog')
+
+    expect(document.getElementById('SocAdmin.code.naf.valid')).not.toBeNull()
+    await waitFor(() => expect(document.getElementById('SocAdmin.siret.warning')).not.toBeNull(), {
+      timeout: 2000,
+    })
+    expect(searchSocMock).toHaveBeenCalledWith(undefined, '12345678900011')
+    expect(document.getElementById('SocAdmin.nom.de.la.societe.warning')).not.toBeNull()
+
+    fireEvent.change(document.getElementById('SocAdmin.siret.input') as HTMLInputElement, {
+      target: { value: '123' },
+    })
+    expect(document.getElementById('SocAdmin.siret.warning')).not.toBeNull()
+    fireEvent.change(document.getElementById('SocAdmin.code.naf.input') as HTMLInputElement, {
+      target: { value: 'abc' },
+    })
+    expect(document.getElementById('SocAdmin.code.naf.warning')).not.toBeNull()
+  })
+
+  it('filtre les caractères non numériques du code postal si le pays est la France', async () => {
+    userMock.value = adminUser
+    findAllMock.mockResolvedValue([soc({
+      address: { street: null, zipCode: null, city: null, country: 'FRANCE' },
+    })])
+
+    render(
+      <MemoryRouter>
+        <SocAdmin />
+      </MemoryRouter>,
+    )
+
+    await screen.findByText('Acme')
+    fireEvent.click(document.getElementById('table.row.1') as HTMLElement)
+    await screen.findByRole('dialog')
+
+    const postal = document.getElementById('SocAdmin.code.postal.input') as HTMLInputElement
+    fireEvent.change(postal, { target: { value: '75AB001' } })
+    expect(postal.value).toBe('75001')
+    fireEvent.change(postal, { target: { value: '75001 CEDEX' } })
+    expect(postal.value).toBe('75001')
   })
 })

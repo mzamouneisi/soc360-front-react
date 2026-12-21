@@ -17,10 +17,12 @@ import {
   frenchCityMatchesPostalCode,
   frenchStreetExists,
   isFranceCountry,
+  sanitizePostalCodeInput,
 } from '../lib/frenchAddress'
 import { Button, Card, Field, IconButton, Input, RefreshButton, Spinner, Textarea } from '../components/ui'
 import { Badge, EmptyState, ErrorBlock, LoadingBlock, Modal, PageHeader, Table } from '../components/data'
 import { FlagField } from '../components/FlagField'
+import { useCompanyCheck } from '../soc/useCompanyCheck'
 import { dialog } from '../components/dialog'
 
 interface EditForm {
@@ -84,6 +86,12 @@ export function SocAdmin({ scope = 'mine' }: { scope?: 'mine' | 'all' }) {
     ? /^\d{5}$/.test(editPostalCode)
     : /^[A-Za-z0-9 \-]{2,20}$/.test(editPostalCode))
   const websiteValid = isValidWebsite(editForm?.website ?? '')
+  const companyCheck = useCompanyCheck(editForm?.name ?? '', editForm?.siret ?? '', editForm?.codeNaf ?? '')
+  const companyUnknownTitle = companyCheck.known === false ? tr('Soc.controle.inconnue') : undefined
+  const siretTitle = companyCheck.siretFormatValid === false
+    ? tr('Soc.controle.siret.invalide')
+    : companyUnknownTitle
+  const nafTitle = companyCheck.nafFlag === false ? tr('Soc.controle.naf.invalide') : undefined
 
   function resetAddressFlags() {
     cityVerification.current += 1
@@ -145,11 +153,13 @@ export function SocAdmin({ scope = 'mine' }: { scope?: 'mine' | 'all' }) {
   }
 
   async function handlePostalCodeChange(value: string) {
+    const country = editingForm?.form.country ?? ''
+    const zipCode = sanitizePostalCodeInput(value, country)
     resetAddressFlags()
     setStreetSuggestions([])
-    updateEditForm({ zipCode: value })
-    if (isFranceCountry(editingForm?.form.country ?? '') && /^\d{5}$/.test(value)) {
-      const city = await findCityByPostalCode(value)
+    updateEditForm({ zipCode })
+    if (isFranceCountry(country) && /^\d{5}$/.test(zipCode)) {
+      const city = await findCityByPostalCode(zipCode)
       if (city) {
         updateEditForm({ city })
         setCityValid(true)
@@ -191,7 +201,10 @@ export function SocAdmin({ scope = 'mine' }: { scope?: 'mine' | 'all' }) {
   function handleCountryChange(value: string) {
     const country = value.toUpperCase()
     resetAddressFlags()
-    updateEditForm({ country })
+    updateEditForm({
+      country,
+      zipCode: sanitizePostalCodeInput(editingForm?.form.zipCode ?? '', country),
+    })
     if (!isFranceCountry(country)) {
       setStreetSuggestions([])
     }
@@ -564,18 +577,18 @@ export function SocAdmin({ scope = 'mine' }: { scope?: 'mine' | 'all' }) {
           }
         >
           <fieldset disabled={editingForm.readOnly} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label={tr('SocAdmin.nom.de.la.societe')} id="SocAdmin.nom.de.la.societe">
+            <FlagField label={tr('SocAdmin.nom.de.la.societe')} id="SocAdmin.nom.de.la.societe" valid={companyCheck.nameFlag} kind="warning" title={companyUnknownTitle}>
               <Input id="SocAdmin.nom.de.la.societe.input" value={editingForm.form.name} onChange={(e) => setEditingForm({ ...editingForm, form: { ...editingForm.form, name: e.target.value } })} />
-            </Field>
-            <Field label={tr('SocAdmin.siret')} id="SocAdmin.siret">
+            </FlagField>
+            <FlagField label={tr('SocAdmin.siret')} id="SocAdmin.siret" valid={companyCheck.siretFlag} kind="warning" title={siretTitle}>
               <Input id="SocAdmin.siret.input" value={editingForm.form.siret} onChange={(e) => setEditingForm({ ...editingForm, form: { ...editingForm.form, siret: e.target.value } })} />
-            </Field>
+            </FlagField>
             <Field label={tr('SocAdmin.gerant')} id="SocAdmin.gerant">
               <Input id="SocAdmin.gerant.input" value={editingForm.form.gerant} onChange={(e) => setEditingForm({ ...editingForm, form: { ...editingForm.form, gerant: e.target.value } })} />
             </Field>
-            <Field label={tr('SocAdmin.code.naf')} id="SocAdmin.code.naf">
+            <FlagField label={tr('SocAdmin.code.naf')} id="SocAdmin.code.naf" valid={companyCheck.nafFlag} kind="warning" title={nafTitle}>
               <Input id="SocAdmin.code.naf.input" value={editingForm.form.codeNaf} onChange={(e) => setEditingForm({ ...editingForm, form: { ...editingForm.form, codeNaf: e.target.value } })} />
-            </Field>
+            </FlagField>
             <Field label={tr('SocAdmin.urssaf')} id="SocAdmin.urssaf">
               <Input id="SocAdmin.urssaf.input" value={editingForm.form.urssaf} onChange={(e) => setEditingForm({ ...editingForm, form: { ...editingForm.form, urssaf: e.target.value } })} />
             </Field>

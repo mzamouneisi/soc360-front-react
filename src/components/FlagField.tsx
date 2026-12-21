@@ -38,19 +38,21 @@ export function FlagField({
   label,
   valid,
   kind = 'error',
+  title,
   children,
 }: {
   id: string
   label: string
   valid: boolean | null
   kind?: 'error' | 'warning'
+  title?: string
   children: ReactNode
 }) {
   return (
     <div className="space-y-1">
       <div className="flex items-center gap-2">
         <label id={id} className="block text-sm font-medium text-gray-700">{label}</label>
-        <ValidationFlag id={id} valid={valid} title={label} kind={kind} />
+        <ValidationFlag id={id} valid={valid} title={title ?? label} kind={kind} />
       </div>
       {children}
     </div>

@@ -43,7 +43,11 @@ export function findCountrySuggestions(query: string, limit = 8): string[] {
 }
 
 /** Vrai si la valeur correspond à un pays connu (nom français, casse/accents ignorés). */
+const REGION_CODE_SET = new Set(REGION_CODES)
+
 export function isKnownCountry(value: string): boolean {
   const normalized = normalize(value)
-  return !!normalized && COUNTRY_NAMES.some((name) => normalize(name) === normalized)
+  if (!normalized) return false
+  if (REGION_CODE_SET.has((value ?? '').trim().toUpperCase())) return true
+  return COUNTRY_NAMES.some((name) => normalize(name) === normalized)
 }

@@ -6,6 +6,7 @@ import type { AddSocPayload, SocLiteDto } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { Modal } from '../components/data'
 import { Button, Field, Input, Textarea } from '../components/ui'
+import { FlagField } from '../components/FlagField'
 import { dialog } from '../components/dialog'
 import {
   DEFAULT_SOC_LOGO,
@@ -13,6 +14,10 @@ import {
   type SocLogoValidationError,
 } from '../lib/socLogo'
 import { useSoc } from './SocContext'
+import { useCompanyCheck } from './useCompanyCheck'
+import { sanitizePostalCodeInput } from '../lib/frenchAddress'
+import { findCountrySuggestions } from '../lib/countries'
+import { useAddressCheck } from '../lib/useAddressCheck'
 
 interface AddSocModalProps {
   open: boolean
@@ -54,6 +59,13 @@ export function AddSocModal({ open, onClose, onCreated, submit, defaultMine = tr
   const [searching, setSearching] = useState(false)
   const [searchResults, setSearchResults] = useState<CompanyLookup[]>([])
   const [mine, setMine] = useState(defaultMine)
+  const companyCheck = useCompanyCheck(name, siret, codeNaf)
+  const addressCheck = useAddressCheck(country, zipCode, city, street)
+  const companyUnknownTitle = companyCheck.known === false ? tr('Soc.controle.inconnue') : undefined
+  const siretTitle = companyCheck.siretFormatValid === false
+    ? tr('Soc.controle.siret.invalide')
+    : companyUnknownTitle
+  const nafTitle = companyCheck.nafFlag === false ? tr('Soc.controle.naf.invalide') : undefined
 
   useEffect(() => {
     if (open) setMine(defaultMine)
@@ -302,16 +314,16 @@ setWebsite(ensureHttps(company.website))
         )}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label={tr('AddSocModal.nom.de.la.societe')} id="AddSocModal.nom.de.la.societe">
+          <FlagField label={tr('AddSocModal.nom.de.la.societe')} id="AddSocModal.nom.de.la.societe" valid={companyCheck.nameFlag} kind="warning" title={companyUnknownTitle}>
             <Input id="AddSocModal.nom.de.la.societe.input" value={name} name="name" onChange={(e) => setName(e.target.value)} placeholder={tr('AddSocModal.ex.xyz.consulting')} autoFocus />
-          </Field>
+          </FlagField>
           <Field label={tr('AddSocModal.gerant')} id="AddSocModal.gerant">
             <Input id="AddSocModal.gerant.input" value={gerant} name="gerant" onChange={(e) => setGerant(e.target.value)} />
           </Field>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Field label={tr('AddSocModal.siret')} id="AddSocModal.siret">
+          <FlagField label={tr('AddSocModal.siret')} id="AddSocModal.siret" valid={companyCheck.siretFlag} kind="warning" title={siretTitle}>
             <div className="flex flex-wrap gap-2">
               <Input id="AddSocModal.siret.input" className="basis-full" name="siret" value={siret} onChange={(e) => setSiret(e.target.value)} placeholder={tr('AddSocModal.14.chiffres')} />
               <div className="basis-full flex justify-start gap-2">
@@ -323,10 +335,10 @@ setWebsite(ensureHttps(company.website))
                 </Button>
               </div>
             </div>
-          </Field>
-          <Field label={tr('AddSocModal.code.naf')} id="AddSocModal.code.naf">
+          </FlagField>
+          <FlagField label={tr('AddSocModal.code.naf')} id="AddSocModal.code.naf" valid={companyCheck.nafFlag} kind="warning" title={nafTitle}>
             <Input id="AddSocModal.code.naf.input" value={codeNaf} onChange={(e) => setCodeNaf(e.target.value)} placeholder={tr('AddSocModal.ex.6202a')} />
-          </Field>
+          </FlagField>
           <Field label={tr('AddSocModal.urssaf')} id="AddSocModal.urssaf">
             <Input id="AddSocModal.urssaf.input" value={urssaf} onChange={(e) => setUrssaf(e.target.value)} />
           </Field>
@@ -383,19 +395,34 @@ setWebsite(ensureHttps(company.website))
 
         <fieldset id="AddSocModal.adresse.fieldset" className="space-y-4 rounded-lg border border-gray-200 p-4">
           <legend id="AddSocModal.adresse" className="px-1 text-sm font-medium text-gray-700">{tr('AddSocModal.adresse')}</legend>
-          <Field label={tr('AddSocModal.rue')} id="AddSocModal.rue">
-            <Input id="AddSocModal.rue.input" value={street} onChange={(e) => setStreet(e.target.value)} placeholder={tr('AddSocModal.n.et.rue')} />
-          </Field>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <Field label={tr('AddSocModal.code.postal')} id="AddSocModal.code.postal">
-              <Input id="AddSocModal.code.postal.input" value={zipCode} onChange={(e) => setZipCode(e.target.value)} />
-            </Field>
-            <Field label={tr('AddSocModal.ville')} id="AddSocModal.ville">
-              <Input id="AddSocModal.ville.input" value={city} onChange={(e) => setCity(e.target.value)} />
-            </Field>
-            <Field label={tr('AddSocModal.pays')} id="AddSocModal.pays">
-              <Input id="AddSocModal.pays.input" value={country} onChange={(e) => setCountry(e.target.value)} placeholder={tr('AddSocModal.fr')} />
-            </Field>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FlagField label={tr('AddSocModal.pays')} id="AddSocModal.pays" valid={addressCheck.countryValid} kind="warning">
+              <Input
+                id="AddSocModal.pays.input"
+                list="AddSocModal.pays.suggestions"
+                value={country}
+                onChange={(e) => {
+                  const nextCountry = e.target.value
+                  setCountry(nextCountry)
+                  setZipCode((previous) => sanitizePostalCodeInput(previous, nextCountry))
+                }}
+                placeholder={tr('AddSocModal.fr')}
+              />
+              <datalist id="AddSocModal.pays.suggestions">
+                {findCountrySuggestions(country).map((value) => (
+                  <option key={value} value={value.toUpperCase()} />
+                ))}
+              </datalist>
+            </FlagField>
+            <FlagField label={tr('AddSocModal.code.postal')} id="AddSocModal.code.postal" valid={addressCheck.postalCodeValid} kind="warning">
+              <Input id="AddSocModal.code.postal.input" value={zipCode} onChange={(e) => setZipCode(sanitizePostalCodeInput(e.target.value, country))} />
+            </FlagField>
+            <FlagField label={tr('AddSocModal.ville')} id="AddSocModal.ville" valid={addressCheck.cityValid} kind="warning">
+              <Input id="AddSocModal.ville.input" value={city} onChange={(e) => setCity(e.target.value)} onBlur={() => void addressCheck.verifyCity()} />
+            </FlagField>
+            <FlagField label={tr('AddSocModal.rue')} id="AddSocModal.rue" valid={addressCheck.streetValid} kind="warning">
+              <Input id="AddSocModal.rue.input" value={street} onChange={(e) => setStreet(e.target.value)} onBlur={() => void addressCheck.verifyStreet()} placeholder={tr('AddSocModal.n.et.rue')} />
+            </FlagField>
           </div>
         </fieldset>
 

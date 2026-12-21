@@ -7,6 +7,7 @@ import {
   frenchCityMatchesPostalCode,
   frenchStreetExists,
   isFranceCountry,
+  sanitizePostalCodeInput,
   splitStreetNumber,
 } from './frenchAddress'
 
@@ -140,5 +141,19 @@ describe('frenchAddress', () => {
     }))
 
     expect(await frenchAddressExists('Rue de Paris', '75001', 'Paris')).toBe(false)
+  })
+})
+
+describe('sanitizePostalCodeInput', () => {
+  it('ne garde que les chiffres (5 max) lorsque le pays est la France', () => {
+    expect(sanitizePostalCodeInput('75ABC001', 'France')).toBe('75001')
+    expect(sanitizePostalCodeInput('75001 CEDEX', 'FR')).toBe('75001')
+    expect(sanitizePostalCodeInput('750011', '')).toBe('75001')
+    expect(sanitizePostalCodeInput('abc', 'France')).toBe('')
+  })
+
+  it('laisse la saisie libre pour un pays étranger', () => {
+    expect(sanitizePostalCodeInput('SW1A 1AA', 'Royaume-Uni')).toBe('SW1A 1AA')
+    expect(sanitizePostalCodeInput('H2X 1Y4', 'Canada')).toBe('H2X 1Y4')
   })
 })

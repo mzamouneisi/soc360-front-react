@@ -4,6 +4,11 @@ import { Link } from 'react-router-dom'
 import { authApi, type CompanyLookup } from '../api/auth'
 import { ApiError } from '../api/client'
 import { Alert, Button, Card, Field, Input, Spinner, Textarea } from '../components/ui'
+import { FlagField } from '../components/FlagField'
+import { useCompanyCheck } from '../soc/useCompanyCheck'
+import { sanitizePostalCodeInput } from '../lib/frenchAddress'
+import { findCountrySuggestions } from '../lib/countries'
+import { useAddressCheck } from '../lib/useAddressCheck'
 import { dialog } from '../components/dialog'
 
 export function Register() {
@@ -33,6 +38,13 @@ export function Register() {
   const [submitting, setSubmitting] = useState(false)
   const [searching, setSearching] = useState(false)
   const [searchResults, setSearchResults] = useState<CompanyLookup[]>([])
+  const companyCheck = useCompanyCheck(socName, siret, codeNaf)
+  const addressCheck = useAddressCheck(country, zipCode, city, street)
+  const companyUnknownTitle = companyCheck.known === false ? tr('Soc.controle.inconnue') : undefined
+  const siretTitle = companyCheck.siretFormatValid === false
+    ? tr('Soc.controle.siret.invalide')
+    : companyUnknownTitle
+  const nafTitle = companyCheck.nafFlag === false ? tr('Soc.controle.naf.invalide') : undefined
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -248,7 +260,7 @@ const companyWebsite = ensureHttps(company.website)
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label={tr('Register.nom.de.la.societe')} id="Register.nom.de.la.societe">
+            <FlagField label={tr('Register.nom.de.la.societe')} id="Register.nom.de.la.societe" valid={companyCheck.nameFlag} kind="warning" title={companyUnknownTitle}>
               <Input
                 id="Register.nom.de.la.societe.input"
                 type="text"
@@ -257,9 +269,9 @@ const companyWebsite = ensureHttps(company.website)
                 required
                 placeholder={tr('Register.ma.societe.de.conseil')}
               />
-            </Field>
+            </FlagField>
 
-            <Field label={tr('Register.siret.optionnel')} id="Register.siret.optionnel">
+            <FlagField label={tr('Register.siret.optionnel')} id="Register.siret.optionnel" valid={companyCheck.siretFlag} kind="warning" title={siretTitle}>
               <div className="flex flex-wrap gap-2">
               <Input
                 id="Register.siret.optionnel.input"
@@ -278,7 +290,7 @@ const companyWebsite = ensureHttps(company.website)
                   </Button>
                 </div>
               </div>
-            </Field>
+            </FlagField>
           </div>
 
           <Field label={tr('Register.informations.web')} id="Register.informations.web">
@@ -302,9 +314,9 @@ const companyWebsite = ensureHttps(company.website)
             </Field>
           </div>
 
-          <Field label={tr('Register.activite.principale.code.naf')} id="Register.activite.principale.code.naf">
+          <FlagField label={tr('Register.activite.principale.code.naf')} id="Register.activite.principale.code.naf" valid={companyCheck.nafFlag} kind="warning" title={nafTitle}>
             <Input id="Register.activite.principale.code.naf.input" value={codeNaf} onChange={(e) => setCodeNaf(e.target.value)} />
-          </Field>
+          </FlagField>
           <Field label={tr('Register.urssaf')} id="Register.urssaf">
             <Input id="Register.urssaf.input" value={urssaf} onChange={(e) => setUrssaf(e.target.value)} />
           </Field>
@@ -313,11 +325,34 @@ const companyWebsite = ensureHttps(company.website)
           </Field>
           <fieldset className="space-y-4 rounded-lg border border-gray-200 p-4">
             <legend id="Register.adresse.de.la.societe" className="px-1 text-sm font-medium text-gray-700">{tr('Register.adresse.de.la.societe')}</legend>
-            <Input id="Register.rue.input" value={street} onChange={(e) => setStreet(e.target.value)} placeholder={tr('Register.rue')} />
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <Input id="Register.code.postal.input" value={zipCode} onChange={(e) => setZipCode(e.target.value)} placeholder={tr('Register.code.postal')} />
-              <Input id="Register.ville.input" value={city} onChange={(e) => setCity(e.target.value)} placeholder={tr('Register.ville')} />
-              <Input id="Register.pays.input" value={country} onChange={(e) => setCountry(e.target.value)} placeholder={tr('Register.pays')} />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <FlagField label={tr('Register.pays')} id="Register.pays" valid={addressCheck.countryValid} kind="warning">
+                <Input
+                  id="Register.pays.input"
+                  list="Register.pays.suggestions"
+                  value={country}
+                  onChange={(e) => {
+                    const nextCountry = e.target.value
+                    setCountry(nextCountry)
+                    setZipCode((previous) => sanitizePostalCodeInput(previous, nextCountry))
+                  }}
+                  placeholder={tr('Register.pays')}
+                />
+                <datalist id="Register.pays.suggestions">
+                  {findCountrySuggestions(country).map((value) => (
+                    <option key={value} value={value.toUpperCase()} />
+                  ))}
+                </datalist>
+              </FlagField>
+              <FlagField label={tr('Register.code.postal')} id="Register.code.postal" valid={addressCheck.postalCodeValid} kind="warning">
+                <Input id="Register.code.postal.input" value={zipCode} onChange={(e) => setZipCode(sanitizePostalCodeInput(e.target.value, country))} placeholder={tr('Register.code.postal')} />
+              </FlagField>
+              <FlagField label={tr('Register.ville')} id="Register.ville" valid={addressCheck.cityValid} kind="warning">
+                <Input id="Register.ville.input" value={city} onChange={(e) => setCity(e.target.value)} onBlur={() => void addressCheck.verifyCity()} placeholder={tr('Register.ville')} />
+              </FlagField>
+              <FlagField label={tr('Register.rue')} id="Register.rue" valid={addressCheck.streetValid} kind="warning">
+                <Input id="Register.rue.input" value={street} onChange={(e) => setStreet(e.target.value)} onBlur={() => void addressCheck.verifyStreet()} placeholder={tr('Register.rue')} />
+              </FlagField>
             </div>
           </fieldset>
 

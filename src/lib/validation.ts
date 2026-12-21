@@ -43,3 +43,27 @@ export function isValidPhone(value: string | null | undefined): boolean {
   const digits = phone.replace(/\D/g, '')
   return digits.length >= 6 && digits.length <= 15
 }
+
+/**
+ * Validation d'un numéro SIRET : 14 chiffres (espaces tolérés). Une valeur vide est
+ * considérée valide (champ facultatif).
+ */
+export function isValidSiret(value: string | null | undefined): boolean {
+  const siret = (value ?? '').replace(/\s/g, '')
+  if (!siret) {
+    return true
+  }
+  return /^\d{14}$/.test(siret)
+}
+
+/**
+ * Validation d'un code NAF/APE : 4 chiffres + 1 lettre, avec point optionnel
+ * (ex. 6202A, 73.11Z). Une valeur vide est considérée valide (champ facultatif).
+ */
+export function isValidNafCode(value: string | null | undefined): boolean {
+  const code = (value ?? '').trim().toUpperCase()
+  if (!code) {
+    return true
+  }
+  return /^\d{2}\.?\d{2}[A-Z]$/.test(code)
+}

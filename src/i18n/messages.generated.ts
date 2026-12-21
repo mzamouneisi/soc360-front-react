@@ -658,6 +658,9 @@ export const EXTRACTED_FR: Record<string, string> = {
   "ResetPassword.reinitialiser": "Réinitialiser",
   "ResetPassword.retour.a.la.connexion": "← Retour à la connexion",
   "Settings.px": "px",
+  "Soc.controle.inconnue": "Société inconnue dans la base officielle",
+  "Soc.controle.naf.invalide": "Code NAF invalide (ex. 6202A)",
+  "Soc.controle.siret.invalide": "SIRET invalide (14 chiffres attendus)",
   "SocAdmin.activite.mission": "Activité (mission)",
   "SocAdmin.attention.cette.societe.sera.supprimee.avec.tous.ses.objets.": "Attention : cette société sera supprimée avec tous ses objets liés.",
   "SocAdmin.categorie.entreprise": "Catégorie entreprise",
@@ -1195,6 +1198,7 @@ export const EXTRACTED_FR: Record<string, string> = {
   "NoteFraisList.justificatif.format.invalide": "Le justificatif doit être une image (PNG, JPG, JPEG) ou un PDF.",
 
 }
+
 
 export const EXTRACTED_EN: Record<string, string> = {
   "Activities.activite.active": "Active activity",
@@ -1856,6 +1860,9 @@ export const EXTRACTED_EN: Record<string, string> = {
   "ResetPassword.reinitialiser": "Reset",
   "ResetPassword.retour.a.la.connexion": "? Back to login",
   "Settings.px": "px",
+  "Soc.controle.inconnue": "Company unknown in the official database",
+  "Soc.controle.naf.invalide": "Invalid NAF code (e.g. 6202A)",
+  "Soc.controle.siret.invalide": "Invalid SIRET (14 digits expected)",
   "SocAdmin.activite.mission": "Activity (mission)",
   "SocAdmin.attention.cette.societe.sera.supprimee.avec.tous.ses.objets.": "Please note: this company will be deleted with all its related objects.",
   "SocAdmin.categorie.entreprise": "Business category",
@@ -2393,6 +2400,7 @@ export const EXTRACTED_EN: Record<string, string> = {
   "NoteFraisList.justificatif.format.invalide": "The receipt must be an image (PNG, JPG, JPEG) or a PDF.",
 
 }
+
 
 export const EXTRACTED_AR: Record<string, string> = {
   "Activities.activite.active": "النشاط النشط",
@@ -3054,6 +3062,9 @@ export const EXTRACTED_AR: Record<string, string> = {
   "ResetPassword.reinitialiser": "إعادة ضبط",
   "ResetPassword.retour.a.la.connexion": "؟ العودة لتسجيل الدخول",
   "Settings.px": "بكسل",
+  "Soc.controle.inconnue": "شركة غير معروفة في القاعدة الرسمية",
+  "Soc.controle.naf.invalide": "رمز NAF غير صالح (مثال 6202A)",
+  "Soc.controle.siret.invalide": "رقم SIRET غير صالح (14 رقماً مطلوباً)",
   "SocAdmin.activite.mission": "النشاط (المهمة)",
   "SocAdmin.attention.cette.societe.sera.supprimee.avec.tous.ses.objets.": "يرجى ملاحظة: سيتم حذف هذه الشركة مع كافة العناصر المرتبطة بها.",
   "SocAdmin.categorie.entreprise": "فئة الأعمال",

@@ -27,6 +27,16 @@ export function isFranceCountry(country: string | null | undefined): boolean {
   return value === '' || value === 'france' || value === 'fr' || value === 'f'
 }
 
+/**
+ * Filtre la saisie du code postal : si le pays est la France, seuls les chiffres sont
+ * conservés (5 chiffres max) ; sinon la saisie est laissée telle quelle.
+ */
+export function sanitizePostalCodeInput(value: string | null | undefined, country: string | null | undefined): string {
+  const raw = value ?? ''
+  if (!isFranceCountry(country)) return raw
+  return raw.replace(/\D/g, '').slice(0, 5)
+}
+
 /** Minuscules + suppression des accents, pour comparer « commence par » sans tenir compte du clavier. */
 export function normalize(value: string): string {
   return value
