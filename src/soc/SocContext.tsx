@@ -74,10 +74,10 @@ export function SocProvider({ children }: { children: ReactNode }) {
       const favoriteValid = favoriteId != null && list.some((e) => e.id === favoriteId)
       const stored = getCurrentSocId()
       const storedValid = stored != null && list.some((e) => e.id === stored)
-      const next = favoriteValid
-        ? favoriteId
-        : storedValid
-          ? stored
+      const next = storedValid
+        ? stored
+        : favoriteValid
+          ? favoriteId
           : (list[0]?.id ?? null)
       if (next !== getCurrentSocId()) {
         applySelection(next)

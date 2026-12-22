@@ -44,6 +44,7 @@ export function DateField({
   placeholder,
   className = '',
   disabled = false,
+  readOnly = false,
   isClearable = true,
   filterDate,
 }: {
@@ -56,6 +57,7 @@ export function DateField({
   placeholder?: string
   className?: string
   disabled?: boolean
+  readOnly?: boolean
   isClearable?: boolean
   filterDate?: (date: Date) => boolean
 }) {
@@ -72,16 +74,19 @@ export function DateField({
       wrapperClassName="w-full"
       id={id}
       title={title}
-      className={`w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 disabled:cursor-not-allowed disabled:bg-gray-100 ${className}`}
+      className={`w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 disabled:cursor-not-allowed disabled:bg-gray-100 ${readOnly ? 'cursor-not-allowed bg-gray-100 caret-transparent select-none' : ''} ${className}`}
       disabled={disabled}
+      readOnly={readOnly}
       selected={selected}
-      onChange={(date: Date | null) => onChange(date ? toIsoDate(date) : '')}
+      onChange={(date: Date | null) => {
+        if (!readOnly) onChange(date ? toIsoDate(date) : '')
+      }}
       minDate={min ?? undefined}
       maxDate={max ?? undefined}
       filterDate={filterDate}
       dateFormat={dateFormat}
       locale={locale}
-      isClearable={isClearable}
+      isClearable={isClearable && !readOnly}
       placeholderText={placeholder ?? DATE_PLACEHOLDERS[language] ?? dateFormat}
       showPopperArrow={false}
       popperPlacement="bottom-start"

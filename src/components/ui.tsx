@@ -52,6 +52,7 @@ export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
         placeholder={rest.placeholder}
         className={className}
         disabled={rest.disabled}
+        readOnly={rest.readOnly}
       />
     )
   }

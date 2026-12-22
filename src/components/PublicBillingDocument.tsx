@@ -34,6 +34,7 @@ export function PublicBillingDocument({
   const [countdown, setCountdown] = useState(0)
   const [sendingCode, setSendingCode] = useState(false)
   const [submittingCode, setSubmittingCode] = useState(false)
+  const [paying, setPaying] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -130,6 +131,20 @@ export function PublicBillingDocument({
     }
   }
 
+  async function payInvoice() {
+    setPaying(true)
+    setError(null)
+    try {
+      const updated = await publicBillingApi.pay(token)
+      setData(updated)
+      dialog.success('Facture payée.')
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Paiement impossible.')
+    } finally {
+      setPaying(false)
+    }
+  }
+
   if (loading) {
     return <div className="mx-auto max-w-3xl p-6"><LoadingBlock /></div>
   }
@@ -145,8 +160,9 @@ export function PublicBillingDocument({
   const closed = ['PAID', 'CANCELLED', 'CREDIT_NOTE', 'PARTIALLY_PAID', 'OVERDUE'].includes(data.status)
   const isCreditNote = data.status === 'CREDIT_NOTE'
   const displayAmount = (value: number) => (isCreditNote ? Math.abs(value) : value)
-  const canValidate = !closed && data.status !== 'VALIDATED' && data.status !== 'REJECTED'
-  const canReject = !closed && data.status !== 'REJECTED' && data.status !== 'VALIDATED'
+  const canValidate = kind === 'QUOTE' && !closed && data.status !== 'VALIDATED' && data.status !== 'REJECTED'
+  const canReject = kind === 'QUOTE' && !closed && data.status !== 'REJECTED' && data.status !== 'VALIDATED'
+  const canPay = kind === 'INVOICE' && !['PAID', 'CANCELLED', 'CREDIT_NOTE'].includes(data.status)
 
   return (
     <div className="mx-auto max-w-3xl p-6">
@@ -251,8 +267,18 @@ export function PublicBillingDocument({
             disabled={submittingCode}
             onClick={() => void openPdf()}
           >
-            Télécharger le PDF
+            {kind === 'INVOICE' ? 'Télécharger la facture' : 'Télécharger le PDF'}
           </Button>
+          {canPay && (
+            <Button
+              id={`${idPrefix}.pay`}
+              variant="green"
+              disabled={paying || submittingCode}
+              onClick={() => void payInvoice()}
+            >
+              Payer
+            </Button>
+          )}
           {canValidate && (
             <Button
               id={`${idPrefix}.validate`}

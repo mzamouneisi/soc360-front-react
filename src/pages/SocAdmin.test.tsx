@@ -38,6 +38,25 @@ vi.mock('../api/auth', () => ({
   },
 }))
 
+vi.mock('../api/license', () => ({
+  socExpiredAccessApi: {
+    get: vi.fn().mockResolvedValue({
+      id: null, socId: 1, active: false, durationDays: 30, startDate: null, endDate: null,
+      revokedAt: null, licenseExpired: false, mode: 'NORMAL', licenseAccessEndDate: null,
+    }),
+    update: vi.fn(),
+    revoke: vi.fn(),
+    history: vi.fn().mockResolvedValue([]),
+  },
+  companyExportApi: {
+    start: vi.fn(),
+    list: vi.fn().mockResolvedValue([]),
+    get: vi.fn(),
+    retry: vi.fn(),
+    download: vi.fn(),
+  },
+}))
+
 vi.mock('../components/dialog', () => ({
   dialog: {
     confirm: confirmMock,
@@ -255,4 +274,29 @@ describe('SocAdmin', () => {
     fireEvent.change(postal, { target: { value: '75001 CEDEX' } })
     expect(postal.value).toBe('75001')
   })
+
+
+describe('SocAdmin — icônes des boutons de création', () => {
+  it('utilise deux icônes différentes pour nouvelle société et société démo', async () => {
+    userMock.value = adminUser
+    findAllMock.mockResolvedValue([])
+
+    render(
+      <MemoryRouter>
+        <SocAdmin />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => expect(document.getElementById('SocAdmin.nouvelle.societe')).not.toBeNull())
+    const addBtn = document.getElementById('SocAdmin.nouvelle.societe') as HTMLButtonElement
+    const demoBtn = document.getElementById('SocAdmin.societe.demo') as HTMLButtonElement
+    expect(demoBtn).not.toBeNull()
+    const addIcon = addBtn.querySelector('svg path')?.getAttribute('d')
+    const demoIcon = demoBtn.querySelector('svg path')?.getAttribute('d')
+    expect(addIcon).toBeTruthy()
+    expect(demoIcon).toBeTruthy()
+    expect(addIcon).not.toBe(demoIcon)
+    expect(addBtn.style.backgroundColor).not.toBe(demoBtn.style.backgroundColor)
+  })
+})
 })

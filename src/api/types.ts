@@ -125,6 +125,8 @@ export interface UserDto {
   manager: ManagerInfo | null
   hasPhoto?: boolean
   employee?: boolean
+  licenseReadOnly?: boolean
+  licenseAccessEndDate?: string | null
 }
 
 export interface AuthResponse {
@@ -187,6 +189,7 @@ export interface SubscriptionDto {
   status: SubscriptionStatus
   startDate: string
   trialEndDate?: string | null
+  subscriptionStartDate?: string | null
   endDate?: string | null
   monthlyPrice: number
   autoRenew?: boolean
@@ -204,6 +207,7 @@ export interface PaymentDto {
   invoiceNumber?: string | null
   invoiceSentAt?: string | null
   simulated: boolean
+  subscriptionId?: number | null
 }
 
 export interface PaymentConfigDto {
@@ -284,6 +288,7 @@ export interface PaymentOptionsDto {
   cardEnabled: boolean
   paypalEnabled: boolean
   billingEnabled: boolean
+  trialEnabled: boolean
   realPaymentEnabled: boolean
   currency: string
   testPanelEnabled: boolean

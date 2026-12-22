@@ -62,4 +62,6 @@ export const socsApi = {
   dependencies: (id: number) => api.get<SocDependency[]>(`/socs/${id}/dependencies`),
   removeDependency: (socId: number, type: string, id: number) =>
     api.delete<void>(`/socs/${socId}/dependencies/${type}/${id}`),
+  updateTrial: (socId: number, payload: { startDate?: string | null; trialEndDate?: string | null }) =>
+    api.put<import('./types').SubscriptionDto>(`/socs/${socId}/trial`, payload),
 }

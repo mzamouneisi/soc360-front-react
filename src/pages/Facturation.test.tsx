@@ -13,6 +13,8 @@ const {
   getSocMock,
   projectsMock,
   crasMock,
+  selectedSocMock,
+  expiredAccessGetMock,
 } = vi.hoisted(() => ({
   cardsMock: vi.fn(),
   addCardMock: vi.fn(),
@@ -24,6 +26,8 @@ const {
   getSocMock: vi.fn(),
   projectsMock: vi.fn(),
   crasMock: vi.fn(),
+  selectedSocMock: { value: 10 },
+  expiredAccessGetMock: vi.fn().mockResolvedValue({ licenseExpired: false, mode: 'NORMAL', durationDays: 30, startDate: null, endDate: null }),
 }))
 
 vi.mock('../auth/AuthContext', () => ({
@@ -40,8 +44,16 @@ vi.mock('../auth/AuthContext', () => ({
   }),
 }))
 
+vi.mock('../soc/SocContext', () => ({
+  useSoc: () => ({ selectedSocId: selectedSocMock.value, socs: [], selectSoc: vi.fn() }),
+}))
+
 vi.mock('../api/socs', () => ({
   socsApi: { findAll: vi.fn().mockResolvedValue([]), getById: getSocMock },
+}))
+
+vi.mock('../api/license', () => ({
+  socExpiredAccessApi: { get: expiredAccessGetMock },
 }))
 
 vi.mock('../api/projects', () => ({
@@ -110,6 +122,8 @@ const cards = [
 
 afterEach(() => {
   vi.clearAllMocks()
+  selectedSocMock.value = 10
+  expiredAccessGetMock.mockResolvedValue({ licenseExpired: false, mode: 'NORMAL', durationDays: 30, startDate: null, endDate: null })
 })
 
 function setupMocks() {
@@ -121,6 +135,7 @@ function setupMocks() {
   paymentOptionsMock.mockResolvedValue({
     cardEnabled: true,
     paypalEnabled: true,
+    trialEnabled: true,
     billingEnabled: true,
     realPaymentEnabled: false,
     currency: 'EUR',
@@ -232,5 +247,197 @@ describe('Facturation — cartes bancaires de la société', () => {
     fireEvent.click(document.getElementById('Facturation.carte.2.toggle') as HTMLElement)
 
     await waitFor(() => expect(setCardActiveMock).toHaveBeenCalledWith(10, 2, true))
+  })
+
+})
+
+describe('Facturation — société sélectionnée', () => {
+  it('charge les informations de la société sélectionnée pour un responsable multi-sociétés', async () => {
+    selectedSocMock.value = 20
+    setupMocks()
+    getSocMock.mockResolvedValue({
+      soc: { id: 20, name: 'Nouvelle SOC', currency: 'EUR', vatRate: 20 },
+      subscriptions: [{ id: 2, plan: 'STANDARD', status: 'TRIAL', startDate: '2026-12-20', trialEndDate: '2027-01-19', monthlyPrice: 0 }],
+      payments: [],
+    })
+
+    render(<Facturation />)
+
+    await waitFor(() => expect(getSocMock).toHaveBeenCalledWith(20))
+    expect(cardsMock).toHaveBeenCalledWith(20)
+    expect(projectsMock).toHaveBeenCalledWith({ socId: 20 })
+    await waitFor(() => expect(document.getElementById('Facturation.abonnement.essai')).not.toBeNull())
+    expect(document.getElementById('Facturation.abonnement.essai')).toHaveTextContent("période d'essai de 30 jours")
+    expect(document.getElementById('Facturation.abonnement.essai')).toHaveTextContent('19/01/2027')
+  })
+
+  it('n’affiche pas la période d’essai comme active pour un abonnement payé et la liste dans Histo Abonnements', async () => {
+    setupMocks()
+    getSocMock.mockResolvedValue({
+      soc: { id: 10, name: 'SOC', currency: 'EUR', vatRate: 20 },
+      subscriptions: [{
+        id: 1,
+        plan: 'STANDARD',
+        status: 'ACTIVE',
+        startDate: '2026-08-13',
+        trialEndDate: '2026-09-13',
+        subscriptionStartDate: '2026-09-13',
+        endDate: '2026-12-13',
+        monthlyPrice: 49,
+      }],
+      payments: [{
+        id: 5,
+        amount: 147,
+        paymentDate: '2026-09-13',
+        method: 'CARD',
+        periodMonths: 3,
+        simulated: false,
+        subscriptionId: 1,
+      }],
+    })
+
+    render(<Facturation />)
+
+    await waitFor(() => expect(document.getElementById('Facturation.abonnement.resume.payant')).not.toBeNull())
+    expect(document.getElementById('Facturation.abonnement.essai')).toBeNull()
+    fireEvent.click(document.getElementById('Facturation.historique.button') as HTMLElement)
+    await waitFor(() => expect(document.getElementById('Facturation.historique.liste')).not.toBeNull())
+    expect(document.getElementById('Facturation.historique.liste')).toHaveTextContent("Période d'essai")
+    expect(document.getElementById('Facturation.historique.liste')).toHaveTextContent('13/09/2026')
+  })
+
+describe('Facturation — résumé Abonnement', () => {
+  it('affiche l’abonnement payant (montant, période, dates)', async () => {
+    setupMocks()
+    getSocMock.mockResolvedValue({
+      soc: { id: 10, name: 'SOC', currency: 'EUR', vatRate: 20 },
+      subscriptions: [{
+        id: 1,
+        plan: 'STANDARD',
+        status: 'ACTIVE',
+        startDate: '2026-08-13',
+        subscriptionStartDate: '2026-09-13',
+        endDate: '2026-12-13',
+        monthlyPrice: 49,
+      }],
+      payments: [{
+        id: 5,
+        amount: 147,
+        paymentDate: '2026-09-13',
+        method: 'CARD',
+        periodMonths: 3,
+        simulated: false,
+      }],
+    })
+
+    render(<Facturation />)
+
+    await waitFor(() => expect(document.getElementById('Facturation.abonnement.resume.payant')).not.toBeNull())
+    const line = document.getElementById('Facturation.abonnement.resume.payant')
+    expect(line).toHaveTextContent('147,00 €')
+    expect(line).toHaveTextContent('3 mois')
+    expect(line).toHaveTextContent('13/09/2026')
+    expect(line).toHaveTextContent('13/12/2026')
+  })
+
+  it('affiche la période d’expiration avec ses informations', async () => {
+    setupMocks()
+    expiredAccessGetMock.mockResolvedValue({
+      licenseExpired: true,
+      mode: 'READ_ONLY',
+      durationDays: 10,
+      startDate: '2026-12-01',
+      endDate: '2026-12-11',
+    })
+    getSocMock.mockResolvedValue({
+      soc: { id: 10, name: 'SOC', currency: 'EUR', vatRate: 20 },
+      subscriptions: [{
+        id: 1,
+        plan: 'STANDARD',
+        status: 'EXPIRED',
+        startDate: '2026-08-13',
+        trialEndDate: '2026-09-13',
+        endDate: '2026-12-01',
+        monthlyPrice: 0,
+      }],
+      payments: [],
+    })
+
+    render(<Facturation />)
+
+    await waitFor(() => expect(document.getElementById('Facturation.abonnement.resume.expiration')).not.toBeNull())
+    const line = document.getElementById('Facturation.abonnement.resume.expiration')
+    expect(line).toHaveTextContent('10 jours')
+    expect(line).toHaveTextContent('01/12/2026')
+    expect(line).toHaveTextContent('11/12/2026')
+  })
+
+  it('affiche le cas gratuit total quand la période d’essai n’est pas comptée', async () => {
+    setupMocks()
+    paymentOptionsMock.mockResolvedValue({
+      cardEnabled: true,
+      paypalEnabled: true,
+      billingEnabled: true,
+      trialEnabled: false,
+      realPaymentEnabled: false,
+      currency: 'EUR',
+      testPanelEnabled: false,
+      stripeTestInterval: null,
+    })
+    getSocMock.mockResolvedValue({
+      soc: { id: 10, name: 'SOC', currency: 'EUR', vatRate: 20 },
+      subscriptions: [{
+        id: 1,
+        plan: 'STANDARD',
+        status: 'TRIAL',
+        startDate: '2026-08-13',
+        trialEndDate: '2026-09-13',
+        monthlyPrice: 0,
+      }],
+      payments: [],
+    })
+
+    render(<Facturation />)
+
+    await waitFor(() => expect(document.getElementById('Facturation.abonnement.resume.gratuit.total')).not.toBeNull())
+    expect(document.getElementById('Facturation.abonnement.resume.gratuit.total'))
+      .toHaveTextContent('Accès gratuit (période d’essai non décomptée)'.replace('’', "'"))
+  })
+
+})
+
+  it('rappelle toujours « Accès gratuit (période d’essai non décomptée) » si l’essai n’est pas compté', async () => {
+    setupMocks()
+    paymentOptionsMock.mockResolvedValue({
+      cardEnabled: true,
+      paypalEnabled: true,
+      billingEnabled: true,
+      trialEnabled: false,
+      realPaymentEnabled: false,
+      currency: 'EUR',
+      testPanelEnabled: false,
+      stripeTestInterval: null,
+    })
+    getSocMock.mockResolvedValue({
+      soc: { id: 10, name: 'SOC', currency: 'EUR', vatRate: 20 },
+      subscriptions: [{
+        id: 1,
+        plan: 'STANDARD',
+        status: 'ACTIVE',
+        startDate: '2026-08-13',
+        subscriptionStartDate: '2026-09-13',
+        endDate: '2026-12-13',
+        monthlyPrice: 49,
+      }],
+      payments: [],
+    })
+
+    render(<Facturation />)
+
+    await waitFor(() => expect(document.getElementById('Facturation.abonnement.resume.gratuit.total')).not.toBeNull())
+    expect(document.getElementById('Facturation.abonnement.resume.gratuit.total'))
+      .toHaveTextContent("Accès gratuit (période d'essai non décomptée)")
+    expect(document.getElementById('Facturation.subscription.gratuit.total'))
+      .toHaveTextContent("Accès gratuit (période d'essai non décomptée)")
   })
 })

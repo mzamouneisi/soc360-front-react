@@ -58,7 +58,7 @@ export function Suppliers() {
   const dt = useDynamicTranslate()
   const { selectedSocId } = useSoc()
   const isAdmin = user?.role === 'ADMIN'
-  const canEdit = user?.role === 'ADMIN' || user?.role === 'RESPONSIBLE_SOC'
+  const canEdit = user?.role === 'ADMIN' || user?.role === 'RESPONSIBLE_SOC' || user?.role === 'MANAGER'
 
   const { data, loading, error, reload, setData } = useAsync(
     () => suppliersApi.findAll(selectedSocId ?? user?.socId ?? undefined),

@@ -13,6 +13,7 @@ import { LanguageSelector } from '../i18n/LanguageSelector'
 import { dialog } from '../components/dialog'
 import { SocBrandLogo } from './SocBrandLogo'
 import { isNavItemVisible } from './navVisibility'
+import { ReadOnlyGuard } from '../license/ReadOnlyGuard'
 
 interface NavItem {
   to: string
@@ -143,7 +144,7 @@ export function MainLayout() {
   if (!user) return null
 
   const isAdmin = user.role === 'ADMIN'
-  const _LAST_COMMIT_ = '2026_12_21_12_26_02'
+  const _LAST_COMMIT_ = '2026_12_22_17_21_11'
 
   const sections: NavSection[] = [
     {
@@ -315,6 +316,19 @@ export function MainLayout() {
         </header>
 
         <main id="app-main" className="flex-1 overflow-y-auto p-6" style={{ background: 'var(--app-bg)' }}>
+          {user.licenseReadOnly && (
+            <div
+              id="License.readonly.banner"
+              role="alert"
+              className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+            >
+              <p id="License.readonly.title" className="font-semibold">{t('License.readonly.title')}</p>
+              <p id="License.readonly.message" className="mt-1">
+                {t('License.readonly.message', { date: user.licenseAccessEndDate ?? '' })}
+              </p>
+            </div>
+          )}
+          <ReadOnlyGuard />
           <Outlet />
         </main>
         <footer

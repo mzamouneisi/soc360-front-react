@@ -24,6 +24,8 @@ import { Badge, EmptyState, ErrorBlock, LoadingBlock, Modal, PageHeader, Table }
 import { FlagField } from '../components/FlagField'
 import { useCompanyCheck } from '../soc/useCompanyCheck'
 import { dialog } from '../components/dialog'
+import { CompanyExportButton } from '../components/CompanyExportButton'
+import { SocExpiredAccessPanel } from '../components/SocExpiredAccessPanel'
 
 interface EditForm {
   name: string
@@ -439,10 +441,13 @@ export function SocAdmin({ scope = 'mine' }: { scope?: 'mine' | 'all' }) {
         }
         actions={
           <>
+            {user?.role === 'RESPONSIBLE_SOC' && (
+              <CompanyExportButton />
+            )}
             <RefreshButton onClick={reload} variant="primary" />
             <IconButton icon="add" label={tr('SocAdmin.nouvelle.societe')} variant="new" onClick={() => setAddOpen(true)} id="SocAdmin.nouvelle.societe" />
             {isAdmin && (
-              <IconButton icon="add" label={tr('SocAdmin.societe.demo')} variant="new" onClick={() => void createDemoSoc()} disabled={demoCreating} loading={demoCreating} id="SocAdmin.societe.demo" />
+              <IconButton icon="demo" label={tr('SocAdmin.societe.demo')} variant="ok" onClick={() => void createDemoSoc()} disabled={demoCreating} loading={demoCreating} id="SocAdmin.societe.demo" />
             )}
           </>
         }
@@ -661,6 +666,9 @@ export function SocAdmin({ scope = 'mine' }: { scope?: 'mine' | 'all' }) {
                 <Textarea id="SocAdmin.informations.web.textarea" rows={3} value={editingForm.form.infosWeb} onChange={(e) => setEditingForm({ ...editingForm, form: { ...editingForm.form, infosWeb: e.target.value } })} />
               </Field>
             </div>
+            {isAdmin && (
+              <SocExpiredAccessPanel socId={editingForm.soc.id} onError={setActionError} />
+            )}
             {user?.role === 'RESPONSIBLE_SOC' && (
               <div className="sm:col-span-2">
                 <SocLogoField

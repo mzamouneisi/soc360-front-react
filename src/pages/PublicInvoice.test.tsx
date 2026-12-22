@@ -4,11 +4,13 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { PublicInvoice } from './PublicInvoice'
 import type { PublicBillingDto } from '../api/types'
 
-const { getMock, requestCodeMock, validateMock, rejectMock } = vi.hoisted(() => ({
+const { getMock, requestCodeMock, validateMock, rejectMock, payMock, pdfMock } = vi.hoisted(() => ({
   getMock: vi.fn(),
   requestCodeMock: vi.fn(),
   validateMock: vi.fn(),
   rejectMock: vi.fn(),
+  payMock: vi.fn(),
+  pdfMock: vi.fn(),
 }))
 
 vi.mock('../api/billing', () => ({
@@ -17,6 +19,8 @@ vi.mock('../api/billing', () => ({
     requestCode: requestCodeMock,
     validate: validateMock,
     reject: rejectMock,
+    pay: payMock,
+    pdfUrl: pdfMock,
   },
 }))
 
@@ -94,70 +98,28 @@ describe('PublicInvoice', () => {
     expect(document.getElementById('PublicInvoice.line.0.amount')).toHaveTextContent('100,00')
   })
 
-  it('ne propose pas le paiement (pas de système de paiement)', async () => {
+  it('propose uniquement Payer et Télécharger la facture (pas de Valider/Rejeter)', async () => {
     getMock.mockResolvedValue(invoice)
 
     renderPage()
 
     await waitFor(() => expect(document.getElementById('PublicInvoice.status')).not.toBeNull())
-    expect(document.getElementById('PublicInvoice.pay')).toBeNull()
-  })
-
-  it('valide la facture après vérification par code e-mail', async () => {
-    getMock.mockResolvedValue(invoice)
-    requestCodeMock.mockResolvedValue({ expiresAt: '2026-12-03T00:00:00Z', resendAfterSeconds: 60 })
-    validateMock.mockResolvedValue({ ...invoice, status: 'VALIDATED' })
-
-    renderPage()
-
-    await waitFor(() => expect(document.getElementById('PublicInvoice.validate')).not.toBeNull())
-    fireEvent.click(document.getElementById('PublicInvoice.validate') as HTMLElement)
-    fireEvent.click(document.getElementById('PublicInvoice.verify.send') as HTMLElement)
-
-    await waitFor(() => expect(requestCodeMock).toHaveBeenCalledWith('tok'))
-    await waitFor(() => expect(document.getElementById('PublicInvoice.verify.code')).not.toBeNull())
-    const codeInput = document.getElementById('PublicInvoice.verify.code') as HTMLInputElement
-    const submitCode = document.getElementById('PublicInvoice.verify.submit') as HTMLButtonElement
-    expect(submitCode.disabled).toBe(true)
-    fireEvent.change(codeInput, { target: { value: '123456' } })
-    expect(submitCode.disabled).toBe(false)
-    fireEvent.keyDown(codeInput, { key: 'Enter' })
-
-    await waitFor(() => expect(validateMock).toHaveBeenCalledWith('tok', '123456'))
-    await waitFor(() => expect(document.getElementById('PublicInvoice.status')).toHaveTextContent('Validée'))
+    expect(document.getElementById('PublicInvoice.pay')).not.toBeNull()
+    expect(document.getElementById('PublicInvoice.validate')).toBeNull()
     expect(document.getElementById('PublicInvoice.reject')).toBeNull()
+    expect(document.getElementById('PublicInvoice.pdf')).toHaveTextContent('Télécharger la facture')
   })
 
-  it('rejette la facture avec commentaire et code', async () => {
+  it('paie la facture', async () => {
     getMock.mockResolvedValue(invoice)
-    requestCodeMock.mockResolvedValue({ expiresAt: '2026-12-03T00:00:00Z', resendAfterSeconds: 60 })
-    rejectMock.mockResolvedValue({ ...invoice, status: 'CANCELLED', rejectionComment: 'Litige' })
+    payMock.mockResolvedValue({ ...invoice, status: 'PAID' })
 
     renderPage()
 
-    await waitFor(() => expect(document.getElementById('PublicInvoice.reject')).not.toBeNull())
-    fireEvent.click(document.getElementById('PublicInvoice.reject') as HTMLElement)
-    const sendCode = document.getElementById('PublicInvoice.verify.send') as HTMLButtonElement
-    expect(sendCode.disabled).toBe(true)
-    fireEvent.change(document.getElementById('PublicInvoice.verify.comment') as HTMLTextAreaElement, {
-      target: { value: '   ' },
-    })
-    expect(sendCode.disabled).toBe(true)
-    fireEvent.change(document.getElementById('PublicInvoice.verify.comment') as HTMLTextAreaElement, {
-      target: { value: 'Litige' },
-    })
-    expect(sendCode.disabled).toBe(false)
-    fireEvent.click(sendCode)
+    await waitFor(() => expect(document.getElementById('PublicInvoice.pay')).not.toBeNull())
+    fireEvent.click(document.getElementById('PublicInvoice.pay') as HTMLElement)
 
-    await waitFor(() => expect(requestCodeMock).toHaveBeenCalledWith('tok'))
-    await waitFor(() => expect(document.getElementById('PublicInvoice.verify.code')).not.toBeNull())
-    fireEvent.change(document.getElementById('PublicInvoice.verify.code') as HTMLInputElement, {
-      target: { value: '654321' },
-    })
-    fireEvent.click(document.getElementById('PublicInvoice.verify.submit') as HTMLElement)
-
-    await waitFor(() => expect(rejectMock).toHaveBeenCalledWith('tok', 'Litige', '654321'))
-    await waitFor(() => expect(document.getElementById('PublicInvoice.status')).toHaveTextContent('Annulée'))
-    expect(document.getElementById('PublicInvoice.rejectionComment')).toHaveTextContent('Litige')
+    await waitFor(() => expect(payMock).toHaveBeenCalledWith('tok'))
+    await waitFor(() => expect(document.getElementById('PublicInvoice.status')).toHaveTextContent('Payée'))
   })
 })

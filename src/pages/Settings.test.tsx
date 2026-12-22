@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Settings } from './Settings'
 
-const { getByIdMock, findAllMock, updateCraColorsMock, updateVatRateMock, updateCurrencyMock, updateBillingDurationsMock, updateTableColorsMock, updateTableHeaderFontSizeMock, updateFormSettingsMock, refreshMeMock, uploadLogoMock, appearanceEffectiveMock, appearanceSaveMock, appearanceResetMock, appearanceRestoreMock, userMock } = vi.hoisted(() => ({
+const { getByIdMock, findAllMock, updateCraColorsMock, updateVatRateMock, updateCurrencyMock, updateBillingDurationsMock, updateTableColorsMock, updateTableHeaderFontSizeMock, updateFormSettingsMock, refreshMeMock, uploadLogoMock, appearanceEffectiveMock, appearanceSaveMock, appearanceResetMock, appearanceRestoreMock, userMock, licenseConfigGetMock, licenseConfigUpdateMock, updateTrialMock, expiredAccessGetMock } = vi.hoisted(() => ({
   getByIdMock: vi.fn(),
   findAllMock: vi.fn().mockResolvedValue([]),
   updateCraColorsMock: vi.fn(),
@@ -19,6 +19,10 @@ const { getByIdMock, findAllMock, updateCraColorsMock, updateVatRateMock, update
   appearanceResetMock: vi.fn().mockResolvedValue(undefined),
   appearanceRestoreMock: vi.fn().mockResolvedValue({ config: {}, sources: {}, userDefined: false, socDefined: false }),
   userMock: { value: null as unknown },
+  licenseConfigGetMock: vi.fn().mockResolvedValue({ defaultDurationDays: 30, trialDefaultDays: 30 }),
+  licenseConfigUpdateMock: vi.fn().mockResolvedValue({ defaultDurationDays: 30, trialDefaultDays: 30 }),
+  updateTrialMock: vi.fn().mockResolvedValue({ id: 1, plan: 'STANDARD', status: 'TRIAL', startDate: '2026-01-01', trialEndDate: '2026-02-15', monthlyPrice: 0 }),
+  expiredAccessGetMock: vi.fn().mockResolvedValue({ durationDays: 30 }),
 }))
 
 vi.mock('../auth/AuthContext', () => ({
@@ -67,6 +71,7 @@ vi.mock('../api/socs', () => ({
     updateVatRate: updateVatRateMock,
     updateCurrency: updateCurrencyMock,
     updateBillingDurations: updateBillingDurationsMock,
+    updateTrial: updateTrialMock,
     uploadLogo: uploadLogoMock,
     removeLogo: vi.fn().mockResolvedValue({ id: 5, name: 'Soc Test', hasLogo: false }),
     logoUrl: vi.fn().mockResolvedValue('blob:logo'),
@@ -99,6 +104,16 @@ vi.mock('../api/auth', () => ({
     updatePageSize: vi.fn(),
     updateButtonSettings: vi.fn(),
     updateBackgroundColor: vi.fn(),
+  },
+}))
+
+vi.mock('../api/license', () => ({
+  licenseConfigApi: {
+    get: licenseConfigGetMock,
+    update: licenseConfigUpdateMock,
+  },
+  socExpiredAccessApi: {
+    get: expiredAccessGetMock,
   },
 }))
 
@@ -613,5 +628,178 @@ describe('Settings — couleurs CRA', () => {
     // Le chargement de l'apparence effective arrive après la saisie : il ne doit pas l'écraser.
     resolveEffective({ config: {}, sources: {}, userDefined: false, socDefined: false })
     await waitFor(() => expect(select.value).toBe('10'))
+  })
+
+
+describe('Settings — durée par défaut accès après expiration (Admin)', () => {
+  it('affiche, charge et enregistre la durée globale par défaut', async () => {
+    userMock.value = user('ADMIN')
+    licenseConfigGetMock.mockResolvedValue({ defaultDurationDays: 30 })
+    licenseConfigUpdateMock.mockResolvedValue({ defaultDurationDays: 45 })
+    findAllMock.mockResolvedValue([{ id: 5, name: 'Soc Test' }])
+    getByIdMock.mockResolvedValue({
+      soc: { id: 5, name: 'Soc Test', leaveDayColor: '#ffeeaa', weekendColor: '#eefcee' },
+      subscriptions: [],
+      payments: [],
+    })
+
+    render(<Settings />)
+    fireEvent.click(document.getElementById('settings.tab.company') as HTMLElement)
+
+    await waitFor(() => expect(licenseConfigGetMock).toHaveBeenCalled())
+    const input = await waitFor(() => {
+      const el = document.getElementById('settings.license.expiredAccess.defaultDurationDays.input') as HTMLInputElement
+      if (!el) throw new Error('champ absent')
+      return el
+    })
+    expect(input.value).toBe('30')
+
+    fireEvent.change(input, { target: { value: '45' } })
+    const saveButtons = screen.getAllByRole('button', { name: 'common.save' })
+    fireEvent.click(saveButtons[saveButtons.length - 1])
+
+    await waitFor(() => expect(licenseConfigUpdateMock).toHaveBeenCalledWith({ defaultDurationDays: 45, trialDefaultDays: 30 }))
+  })
+
+  it('refuse une durée invalide', async () => {
+    userMock.value = user('ADMIN')
+    licenseConfigGetMock.mockResolvedValue({ defaultDurationDays: 30 })
+    findAllMock.mockResolvedValue([{ id: 5, name: 'Soc Test' }])
+    getByIdMock.mockResolvedValue({
+      soc: { id: 5, name: 'Soc Test', leaveDayColor: '#ffeeaa', weekendColor: '#eefcee' },
+      subscriptions: [],
+      payments: [],
+    })
+
+    render(<Settings />)
+    fireEvent.click(document.getElementById('settings.tab.company') as HTMLElement)
+    const input = await waitFor(() => {
+      const el = document.getElementById('settings.license.expiredAccess.defaultDurationDays.input') as HTMLInputElement
+      if (!el) throw new Error('champ absent')
+      return el
+    })
+    fireEvent.change(input, { target: { value: '0' } })
+    const saveButtons = screen.getAllByRole('button', { name: 'common.save' })
+    fireEvent.click(saveButtons[saveButtons.length - 1])
+
+    await waitFor(() => expect(document.getElementById('settings.error')).not.toBeNull())
+    expect(licenseConfigUpdateMock).not.toHaveBeenCalled()
+  })
+
+  it('ne montre pas le paramètre à un responsable de société', async () => {
+    userMock.value = user('RESPONSIBLE_SOC')
+    getByIdMock.mockResolvedValue({
+      soc: { id: 5, name: 'Soc Test', leaveDayColor: '#ffeeaa', weekendColor: '#eefcee' },
+      subscriptions: [],
+      payments: [],
+    })
+    render(<Settings />)
+    fireEvent.click(document.getElementById('settings.tab.company') as HTMLElement)
+    await waitFor(() => expect(getByIdMock).toHaveBeenCalled())
+    expect(document.getElementById('settings.license.expiredAccess.defaultDurationDays.input')).toBeNull()
+    expect(licenseConfigGetMock).not.toHaveBeenCalled()
+  })
+})
+
+  it('enregistre la durée par défaut de la période d’essai', async () => {
+    userMock.value = user('ADMIN')
+    licenseConfigGetMock.mockResolvedValue({ defaultDurationDays: 30, trialDefaultDays: 30 })
+    licenseConfigUpdateMock.mockResolvedValue({ defaultDurationDays: 30, trialDefaultDays: 45 })
+    findAllMock.mockResolvedValue([{ id: 5, name: 'Soc Test' }])
+    getByIdMock.mockResolvedValue({
+      soc: { id: 5, name: 'Soc Test', leaveDayColor: '#ffeeaa', weekendColor: '#eefcee' },
+      subscriptions: [],
+      payments: [],
+    })
+
+    render(<Settings />)
+    fireEvent.click(document.getElementById('settings.tab.company') as HTMLElement)
+    const input = await waitFor(() => {
+      const el = document.getElementById('settings.license.trial.defaultDays.input') as HTMLInputElement
+      if (!el) throw new Error('champ absent')
+      return el
+    })
+    fireEvent.change(input, { target: { value: '45' } })
+    const saveButtons = screen.getAllByRole('button', { name: 'common.save' })
+    fireEvent.click(saveButtons[saveButtons.length - 1])
+
+    await waitFor(() => expect(licenseConfigUpdateMock).toHaveBeenCalledWith({
+      defaultDurationDays: 30,
+      trialDefaultDays: 45,
+    }))
+  })
+
+  it('admin modifie la période d’essai et voit les dates d’abonnement/expiration', async () => {
+    userMock.value = user('ADMIN')
+    findAllMock.mockResolvedValue([{ id: 5, name: 'Soc Test' }])
+    getByIdMock.mockResolvedValue({
+      soc: { id: 5, name: 'Soc Test', leaveDayColor: '#ffeeaa', weekendColor: '#eefcee' },
+      subscriptions: [{
+        id: 1,
+        plan: 'STANDARD',
+        status: 'TRIAL',
+        startDate: '2026-01-01',
+        trialEndDate: '2026-01-31',
+        monthlyPrice: 0,
+      }],
+      payments: [],
+    })
+    expiredAccessGetMock.mockResolvedValue({ durationDays: 10 })
+
+    render(<Settings />)
+    fireEvent.click(document.getElementById('settings.tab.company') as HTMLElement)
+    const endInput = await waitFor(() => {
+      const el = document.getElementById('settings.license.trial.endDate.input') as HTMLInputElement
+      if (!el) throw new Error('champ absent')
+      return el
+    })
+    await waitFor(() => expect(endInput.value).toBe('31/01/2026'))
+    const expirationStart = document.getElementById('settings.license.expiration.startDate.value') as HTMLInputElement
+    const expirationEnd = document.getElementById('settings.license.expiration.endDate.value') as HTMLInputElement
+    expect(expirationStart.value).toBe('31/01/2026')
+    expect(expirationEnd.value).toBe('10/02/2026')
+    expect(expirationStart).toBeDisabled()
+    expect(expirationEnd).toBeDisabled()
+
+    fireEvent.click(endInput)
+    const day15 = document.querySelector(
+      '.react-datepicker__day--015:not(.react-datepicker__day--outside-month)',
+    ) as HTMLElement
+    expect(day15).not.toBeNull()
+    fireEvent.click(day15)
+    const saveButtons = screen.getAllByRole('button', { name: 'common.save' })
+    fireEvent.click(saveButtons[saveButtons.length - 1])
+
+    await waitFor(() => expect(updateTrialMock).toHaveBeenCalledWith(5, {
+      startDate: '2026-01-01',
+      trialEndDate: '2026-01-15',
+    }))
+  })
+
+  it('responsable société voit la période d’essai en lecture seule', async () => {
+    userMock.value = user('RESPONSIBLE_SOC')
+    getByIdMock.mockResolvedValue({
+      soc: { id: 5, name: 'Soc Test', leaveDayColor: '#ffeeaa', weekendColor: '#eefcee' },
+      subscriptions: [{
+        id: 1,
+        plan: 'STANDARD',
+        status: 'TRIAL',
+        startDate: '2026-01-01',
+        trialEndDate: '2026-01-31',
+        monthlyPrice: 0,
+      }],
+      payments: [],
+    })
+
+    render(<Settings />)
+    fireEvent.click(document.getElementById('settings.tab.company') as HTMLElement)
+    const startInput = await waitFor(() => {
+      const el = document.getElementById('settings.license.trial.startDate.input') as HTMLInputElement
+      if (!el) throw new Error('champ absent')
+      return el
+    })
+    const endInput = document.getElementById('settings.license.trial.endDate.input') as HTMLInputElement
+    expect(startInput).toBeDisabled()
+    expect(endInput).toBeDisabled()
   })
 })

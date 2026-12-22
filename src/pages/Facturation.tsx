@@ -1,16 +1,18 @@
 import { tr } from '../i18n/translate'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../auth/AuthContext'
+import { useSoc } from '../soc/SocContext'
 import { socsApi } from '../api/socs'
 import { projectsApi } from '../api/projects'
 import { crasApi } from '../api/cras'
 import { subscriptionBillingApi } from '../api/subscriptionBilling'
+import { socExpiredAccessApi } from '../api/license'
 import { ApiError } from '../api/client'
 import { useAsync } from '../lib/useAsync'
 import { formatExpiryInput, isCardNumberValid } from '../lib/cardValidation'
 import { useDynamicTranslate } from '../lib/useDynamicTranslate'
 import { Button, Card, IconButton, InlineButton, Input, RefreshButton, Select, Spinner } from '../components/ui'
-import { Badge, ErrorBlock, LoadingBlock, PageHeader, Pagination } from '../components/data'
+import { Badge, ErrorBlock, LoadingBlock, Modal, PageHeader, Pagination } from '../components/data'
 import { dialog } from '../components/dialog'
 import {
   SUBSCRIPTION_STATUS_LABELS,
@@ -20,10 +22,64 @@ import {
   monthShort,
   statusBadge,
 } from '../lib/format'
-import type { PaymentMethod, SocDto } from '../api/types'
+import type { PaymentMethod, SocDto, SubscriptionDto } from '../api/types'
+
+function trialDurationDays(start?: string | null, end?: string | null): number | null {
+  if (!start || !end) return null
+  const startMs = new Date(`${start}T00:00:00Z`).getTime()
+  const endMs = new Date(`${end}T00:00:00Z`).getTime()
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) return null
+  return Math.max(1, Math.round((endMs - startMs) / 86400000))
+}
+
+interface BillingPeriod {
+  key: string
+  kind: 'TRIAL' | 'PAID'
+  startDate: string
+  endDate: string
+  amount?: number
+  periodMonths?: number
+  simulated?: boolean
+}
+
+function addMonthsIso(date: string, months: number): string {
+  if (!date) return ''
+  const d = new Date(`${date}T00:00:00Z`)
+  if (Number.isNaN(d.getTime())) return ''
+  d.setUTCMonth(d.getUTCMonth() + months)
+  return d.toISOString().slice(0, 10)
+}
+
+function buildBillingPeriods(subscriptions: SubscriptionDto[], payments: { id: number; amount: number; paymentDate: string; periodMonths?: number | null; simulated: boolean; subscriptionId?: number | null }[]): BillingPeriod[] {
+  const result: BillingPeriod[] = []
+  const subs = [...subscriptions].sort((a, b) => a.startDate.localeCompare(b.startDate))
+  for (const sub of subs) {
+    if (sub.trialEndDate) {
+      result.push({ key: `trial-${sub.id}`, kind: 'TRIAL', startDate: sub.startDate, endDate: sub.trialEndDate })
+    }
+    const subPayments = payments
+      .filter((p) => p.subscriptionId === sub.id || (p.subscriptionId == null && subs.length === 1))
+      .sort((a, b) => a.paymentDate.localeCompare(b.paymentDate))
+    if (subPayments.length > 0) {
+      let cursor = sub.subscriptionStartDate ?? sub.startDate
+      subPayments.forEach((payment, index) => {
+        const months = payment.periodMonths ?? sub.renewalMonths ?? 1
+        const start = index === 0 && sub.subscriptionStartDate ? sub.subscriptionStartDate : cursor
+        let end = addMonthsIso(start, months)
+        if (index === subPayments.length - 1 && sub.endDate) end = sub.endDate
+        result.push({ key: `paid-${sub.id}-${payment.id}`, kind: 'PAID', startDate: start, endDate: end, amount: payment.amount, periodMonths: months, simulated: payment.simulated })
+        cursor = end
+      })
+    } else if (sub.subscriptionStartDate || (sub.status !== 'TRIAL' && sub.endDate)) {
+      result.push({ key: `paid-${sub.id}`, kind: 'PAID', startDate: sub.subscriptionStartDate ?? sub.startDate, endDate: sub.endDate ?? '', amount: sub.monthlyPrice, periodMonths: sub.renewalMonths ?? 1 })
+    }
+  }
+  return result.sort((a, b) => b.startDate.localeCompare(a.startDate))
+}
 
 export function Facturation() {
   const { user } = useAuth()
+  const { selectedSocId, socs: userSocs, selectSoc } = useSoc()
   const dt = useDynamicTranslate()
   const isAdmin = user?.role === 'ADMIN'
   const now = new Date()
@@ -33,13 +89,15 @@ export function Facturation() {
   const [months, setMonths] = useState(1)
   const [paying, setPaying] = useState<PaymentMethod | null>(null)
   const [paymentsPage, setPaymentsPage] = useState(0)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [historyPage, setHistoryPage] = useState(0)
   const overlapPrompted = useRef<number | null>(null)
   const autoRefreshRef = useRef<number | null>(null)
 
   const { data: socs } = useAsync(() => (isAdmin ? socsApi.findAll() : Promise.resolve([])), [isAdmin])
   const [selectedSoc, setSelectedSoc] = useState<number | null>(user?.socId ?? null)
 
-  const socId = isAdmin ? selectedSoc : user?.socId ?? null
+  const socId = isAdmin ? selectedSoc : selectedSocId ?? user?.socId ?? null
 
   const { data: detail, loading: detailLoading, error: detailError, reload } = useAsync(
     () => (socId ? socsApi.getById(socId) : Promise.resolve(null)),
@@ -64,6 +122,10 @@ export function Facturation() {
   const [deletingSimulated, setDeletingSimulated] = useState(false)
   const { data: overlaps, reload: reloadOverlaps } = useAsync(
     () => (socId ? subscriptionBillingApi.overlaps(socId) : Promise.resolve(null)),
+    [socId],
+  )
+  const { data: expiredAccess } = useAsync(
+    () => (socId ? socExpiredAccessApi.get(socId) : Promise.resolve(null)),
     [socId],
   )
 
@@ -131,10 +193,33 @@ export function Facturation() {
   const validatedCras = (monthCras ?? []).filter((c) => c.status === 'VALIDATED')
   const validatedHours = validatedCras.reduce((sum, c) => sum + c.totalHours, 0)
   const subscription = detail?.subscriptions?.[0]
+  const trialDays = trialDurationDays(subscription?.startDate, subscription?.trialEndDate)
+  const latestPayment = detail?.payments?.[0] ?? null
+  const payPeriodMonths = latestPayment?.periodMonths ?? subscription?.renewalMonths ?? 1
+  const payPeriodLabel = payPeriodMonths === 1
+    ? tr('Facturation.mois1')
+    : payPeriodMonths === 3
+      ? tr('Facturation.mois3')
+      : payPeriodMonths === 6
+        ? tr('Facturation.mois6')
+        : payPeriodMonths === 12
+          ? tr('Facturation.mois12')
+          : `${payPeriodMonths} ${tr('Facturation.mois')}`
+  const payAmount = latestPayment?.amount ?? subscription?.monthlyPrice ?? 0
+  const payStart = subscription?.subscriptionStartDate ?? latestPayment?.paymentDate ?? subscription?.startDate ?? ''
+  const payEnd = subscription?.endDate ?? ''
+  const trialNotCounted = paymentConfig?.trialEnabled === false
+  const billingDisabled = paymentConfig?.billingEnabled === false
+  const freeUnlimited = billingDisabled || trialNotCounted
   const paymentRows = detail?.payments ?? []
   const totalPaid = paymentRows.reduce((sum, p) => sum + p.amount, 0)
   const paymentsPageSize = user?.pageSize ?? 5
   const paymentsTotalPages = Math.max(1, Math.ceil(paymentRows.length / paymentsPageSize))
+  const historyPeriods = buildBillingPeriods(detail?.subscriptions ?? [], detail?.payments ?? [])
+  const historyPageSize = 5
+  const historyTotalPages = Math.max(1, Math.ceil(historyPeriods.length / historyPageSize))
+  const historySafePage = Math.min(historyPage, historyTotalPages - 1)
+  const visibleHistory = historyPeriods.slice(historySafePage * historyPageSize, historySafePage * historyPageSize + historyPageSize)
   const paymentsSafePage = Math.min(paymentsPage, paymentsTotalPages - 1)
   const visiblePayments = paymentRows.slice(
     paymentsSafePage * paymentsPageSize,
@@ -434,6 +519,26 @@ export function Facturation() {
         }
       />
 
+      {!isAdmin && user.role === 'RESPONSIBLE_SOC' && (
+        <Card id="Facturation.socSelectCard" className="mb-6 p-4">
+          <label id="Facturation.societe" className="flex items-center gap-2 text-sm text-gray-600">
+            {tr('Facturation.societe')}
+            <Select
+              id="Facturation.societe.select"
+              className="w-64"
+              value={selectedSocId ?? ''}
+              onChange={(e) => selectSoc(Number(e.target.value))}
+            >
+              {(userSocs ?? []).map((soc) => (
+                <option id={`Facturation.societe.${soc.id}`} key={soc.id} value={soc.id}>
+                  {soc.name}
+                </option>
+              ))}
+            </Select>
+          </label>
+        </Card>
+      )}
+
       {isAdmin && (
         <Card id="Facturation.socSelectCard" className="mb-6 p-4">
           <label id="Facturation.societe" className="flex items-center gap-2 text-sm text-gray-600">
@@ -495,10 +600,15 @@ export function Facturation() {
                 <p id="Facturation.subscription.details" className="mt-1 text-sm text-gray-500">
                   {formatMoney(subscription.monthlyPrice)} {tr('Facturation.mois.debut')}{' '}
                   {formatDate(subscription.startDate)}
-                  {subscription.trialEndDate && subscription.status === 'TRIAL'
-                    && ` · ${tr('Facturation.essai.jusqu.au', { date: formatDate(subscription.trialEndDate) })}`}
+                  {subscription.status === 'TRIAL' && subscription.trialEndDate
+                    && ` (${tr('Facturation.essai.duree', { days: trialDays ?? 0 })} · ${tr('Facturation.essai.jusqu.au', { date: formatDate(subscription.trialEndDate) })})`}
                   {subscription.endDate && subscription.status === 'ACTIVE'
                     && ` · ${tr('Facturation.prochaine.echeance')} ${formatDate(subscription.endDate)}`}
+                </p>
+              )}
+              {trialNotCounted && (
+                <p id="Facturation.subscription.gratuit.total" className="mt-1 text-sm text-amber-700">
+                  {tr('Facturation.abonnement.resume.gratuit.total')}
                 </p>
               )}
             </Card>
@@ -666,13 +776,70 @@ export function Facturation() {
           <Card id="Facturation.payCard" className="mt-6 p-5">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
               <div className="min-w-0 flex-1">
-                <h3 id="Facturation.abonnement.titre" className="text-lg font-semibold text-gray-900">
-                  {tr('Facturation.abonnement')}
-                </h3>
+                <div className="flex flex-wrap items-center gap-3">
+                  <h3 id="Facturation.abonnement.titre" className="text-lg font-semibold text-gray-900">
+                    {tr('Facturation.abonnement')}
+                  </h3>
+                  <Button
+                    id="Facturation.historique.button"
+                    type="button"
+                    variant="neutral"
+                    className="!w-auto"
+                    onClick={() => {
+                      setHistoryPage(0)
+                      setHistoryOpen(true)
+                    }}
+                  >
+                    {tr('Facturation.historique.abonnements')}
+                  </Button>
+                </div>
                 <p id="Facturation.abonnement.actuel" className="mt-2 text-sm text-gray-700">
                   {tr('Facturation.actuel')} : {dt(subscription?.plan ?? '—')}
                   {subscription && ` ${tr('Facturation.depuis')} ${formatDate(subscription.startDate)}`}
+                  {subscription?.status === 'TRIAL' && subscription.trialEndDate && (
+                    <span id="Facturation.abonnement.essai">
+                      {` (${tr('Facturation.essai.duree', { days: trialDays ?? 0 })} · ${tr('Facturation.essai.jusqu.au', { date: formatDate(subscription.trialEndDate) })})`}
+                    </span>
+                  )}
                 </p>
+                <div id="Facturation.abonnement.resume" className="mt-2 space-y-1 text-sm text-gray-700">
+                  {freeUnlimited ? (
+                    <p id="Facturation.abonnement.resume.gratuit.total">
+                      {trialNotCounted
+                        ? tr('Facturation.abonnement.resume.gratuit.total')
+                        : tr('Facturation.abonnement.resume.gratuit.facturation')}
+                    </p>
+                  ) : subscription?.status === 'TRIAL' ? (
+                    <p id="Facturation.abonnement.resume.essai">
+                      {tr('Facturation.abonnement.resume.essai', {
+                        days: trialDays ?? 0,
+                        start: formatDate(subscription.startDate),
+                        end: subscription.trialEndDate ? formatDate(subscription.trialEndDate) : '—',
+                      })}
+                    </p>
+                  ) : subscription ? (
+                    <p id="Facturation.abonnement.resume.payant">
+                      {tr('Facturation.abonnement.resume.payant', {
+                        amount: formatMoney(payAmount, detail?.soc?.currency ?? 'EUR'),
+                        period: payPeriodLabel,
+                        start: formatDate(payStart),
+                        end: payEnd ? formatDate(payEnd) : '—',
+                      })}
+                    </p>
+                  ) : null}
+                  {expiredAccess?.licenseExpired && (
+                    <p id="Facturation.abonnement.resume.expiration">
+                      {expiredAccess.mode === 'BLOCKED'
+                        ? tr('Facturation.abonnement.resume.expiration.bloque')
+                        : tr('Facturation.abonnement.resume.expiration', {
+                            mode: tr(`License.access.mode.${expiredAccess.mode}`),
+                            days: expiredAccess.durationDays,
+                            start: expiredAccess.startDate ? formatDate(expiredAccess.startDate) : '—',
+                            end: expiredAccess.endDate ? formatDate(expiredAccess.endDate) : '—',
+                          })}
+                    </p>
+                  )}
+                </div>
                 <h4 id="Facturation.payer.changer" className="mt-4 text-sm font-semibold text-gray-800">
                   {tr('Facturation.payer.changer')} :
                 </h4>
@@ -896,6 +1063,51 @@ export function Facturation() {
         </Card>
       )}
 
+      {historyOpen && (
+        <Modal
+          open
+          onClose={() => setHistoryOpen(false)}
+          titleId="Facturation.historique.titre"
+          title={tr('Facturation.historique.abonnements')}
+          size="lg"
+        >
+          <div id="Facturation.historique.liste" className="max-h-80 space-y-2 overflow-y-auto pr-1">
+            {historyPeriods.length === 0 ? (
+              <p id="Facturation.historique.vide" className="text-sm text-gray-500">
+                {tr('Facturation.historique.vide')}
+              </p>
+            ) : visibleHistory.map((period) => (
+              <div key={period.key} id={`Facturation.historique.${period.key}`} className="rounded-lg border border-gray-200 px-3 py-2 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge id={`Facturation.historique.${period.key}.type`} kind={period.kind === 'TRIAL' ? 'info' : 'success'}>
+                    {period.kind === 'TRIAL' ? tr('Facturation.historique.essai') : tr('Facturation.historique.payant')}
+                  </Badge>
+                  <span id={`Facturation.historique.${period.key}.dates`} className="text-gray-700">
+                    {formatDate(period.startDate)} → {period.endDate ? formatDate(period.endDate) : '—'}
+                  </span>
+                  {period.kind === 'PAID' && period.amount != null && (
+                    <span id={`Facturation.historique.${period.key}.amount`} className="font-medium text-gray-900">
+                      {formatMoney(period.amount, detail?.soc?.currency ?? 'EUR')}
+                    </span>
+                  )}
+                  {period.simulated && (
+                    <Badge id={`Facturation.historique.${period.key}.simulated`} kind="muted">
+                      {tr('Facturation.historique.simule')}
+                    </Badge>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+          <Pagination
+            idPrefix="Facturation.historique"
+            page={historySafePage}
+            totalPages={historyTotalPages}
+            total={historyPeriods.length}
+            onChange={setHistoryPage}
+          />
+        </Modal>
+      )}
     </div>
   )
 }

@@ -53,5 +53,7 @@ export const publicBillingApi = {
     api.post<PublicBillingDto>(`/public/billing/${token}/validate`, { code }),
   reject: (token: string, comment: string, code: string) =>
     api.post<PublicBillingDto>(`/public/billing/${token}/reject`, { comment, code }),
+  pay: (token: string) =>
+    api.post<PublicBillingDto>(`/public/billing/${token}/pay`),
   pdfUrl: (token: string) => api.blobUrl(`/public/billing/${token}/pdf`),
 }

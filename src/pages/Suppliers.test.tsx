@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, waitFor } from '@testing-library/react'
 import { Suppliers } from './Suppliers'
 
-const { findAllMock, createMock, addNoteMock, deleteNoteMock, socsFindAllMock } = vi.hoisted(() => ({
+const { roleMock, findAllMock, createMock, addNoteMock, deleteNoteMock, socsFindAllMock } = vi.hoisted(() => ({
+  roleMock: { value: 'RESPONSIBLE_SOC' },
   findAllMock: vi.fn().mockResolvedValue([]),
   createMock: vi.fn().mockResolvedValue({}),
   addNoteMock: vi.fn(),
@@ -11,7 +12,7 @@ const { findAllMock, createMock, addNoteMock, deleteNoteMock, socsFindAllMock } 
 }))
 
 vi.mock('../auth/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 1, role: 'RESPONSIBLE_SOC', socId: 10, pageSize: 3 } }),
+  useAuth: () => ({ user: { id: 1, role: roleMock.value, socId: 10, pageSize: 3 } }),
 }))
 
 vi.mock('../soc/SocContext', () => ({
@@ -47,6 +48,7 @@ vi.mock('../components/dialog', () => ({
 
 afterEach(() => {
   vi.clearAllMocks()
+  roleMock.value = 'RESPONSIBLE_SOC'
   findAllMock.mockResolvedValue([])
   createMock.mockResolvedValue({})
   addNoteMock.mockReset()
@@ -304,5 +306,12 @@ describe('Suppliers — notes', () => {
     fireEvent.click(document.getElementById('Suppliers.nouveau.fournisseur') as HTMLElement)
     fireEvent.click(document.getElementById('Suppliers.tab.notes') as HTMLElement)
     expect(document.getElementById('Suppliers.notes.saveFirst')).not.toBeNull()
+  })
+
+
+  it('autorise un manager à créer un fournisseur', async () => {
+    roleMock.value = 'MANAGER'
+    render(<Suppliers />)
+    await waitFor(() => expect(document.getElementById('Suppliers.nouveau.fournisseur')).not.toBeNull())
   })
 })

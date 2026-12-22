@@ -19,8 +19,9 @@ import { useI18n } from '../i18n'
 import { DEFAULT_VAT_RATE } from '../lib/vat'
 import { sanitizeHtml } from '../lib/sanitizeHtml'
 import { appearanceApi } from '../api/appearance'
+import { licenseConfigApi, socExpiredAccessApi } from '../api/license'
 import { applyAppearance } from '../lib/appearance'
-import type { AppearanceScope, SocDto } from '../api/types'
+import type { AppearanceScope, SocDto, SubscriptionDto } from '../api/types'
 
 const FONT_SIZES = [10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 22, 24]
 const COMMON_CURRENCIES = [
@@ -41,6 +42,13 @@ function isValidCurrency(value: string): boolean {
 /** Affiche le contenu de l'onglet actif uniquement. */
 function TabPanel({ active, children }: { active: boolean; children: ReactNode }) {
   return active ? <>{children}</> : null
+}
+
+function addDaysIso(date: string, days: number): string {
+  if (!date) return ''
+  const d = new Date(`${date}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
 }
 
 const CRA_LEAVE_COLOR_DEFAULT = '#fef9c3'
@@ -160,6 +168,16 @@ export function Settings() {
   const [invoiceAccessDays, setInvoiceAccessDays] = useState<string>('7')
   const [savedInvoiceAccessDays, setSavedInvoiceAccessDays] = useState<string>('7')
   const [quoteValidityDays, setQuoteValidityDays] = useState<string>('30')
+  const [expiredDefaultDays, setExpiredDefaultDays] = useState<string>('30')
+  const [savedExpiredDefaultDays, setSavedExpiredDefaultDays] = useState<string>('30')
+  const [trialDefaultDays, setTrialDefaultDays] = useState<string>('30')
+  const [savedTrialDefaultDays, setSavedTrialDefaultDays] = useState<string>('30')
+  const [detailSubscription, setDetailSubscription] = useState<SubscriptionDto | null>(null)
+  const [trialStartDate, setTrialStartDate] = useState<string>('')
+  const [trialEndDate, setTrialEndDate] = useState<string>('')
+  const [savedTrialStartDate, setSavedTrialStartDate] = useState<string>('')
+  const [savedTrialEndDate, setSavedTrialEndDate] = useState<string>('')
+  const [expiredAccessDuration, setExpiredAccessDuration] = useState<number>(30)
   const [savedQuoteValidityDays, setSavedQuoteValidityDays] = useState<string>('30')
   const [currencySuggestionsOpen, setCurrencySuggestionsOpen] = useState(false)
   const [socHasLogo, setSocHasLogo] = useState<boolean>(selectedSoc?.hasLogo ?? false)
@@ -238,14 +256,44 @@ export function Settings() {
   }, [isAdmin])
 
   useEffect(() => {
+    if (!isAdmin) {
+      return
+    }
+    let cancelled = false
+    licenseConfigApi
+      .get()
+      .then((cfg) => {
+        if (cancelled) return
+        const days = String(cfg.defaultDurationDays ?? 30)
+        setExpiredDefaultDays(days)
+        setSavedExpiredDefaultDays(days)
+        const trialDays = String(cfg.trialDefaultDays ?? 30)
+        setTrialDefaultDays(trialDays)
+        setSavedTrialDefaultDays(trialDays)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [isAdmin])
+
+  useEffect(() => {
     if (!companySocId || !canManageCompany) {
       return
     }
     let cancelled = false
     socsApi
       .getById(companySocId)
-      .then(({ soc }) => {
+      .then(({ soc, subscriptions }) => {
         if (cancelled) return
+        const subscription = subscriptions?.[0] ?? null
+        setDetailSubscription(subscription)
+        const tStart = subscription?.startDate ?? ''
+        const tEnd = subscription?.trialEndDate ?? ''
+        setTrialStartDate(tStart)
+        setTrialEndDate(tEnd)
+        setSavedTrialStartDate(tStart)
+        setSavedTrialEndDate(tEnd)
         const leave = soc.leaveDayColor || CRA_LEAVE_COLOR_DEFAULT
         const weekend = soc.weekendColor || CRA_WEEKEND_COLOR_DEFAULT
         const vat = soc.vatRate != null ? String(soc.vatRate) : String(DEFAULT_VAT_RATE)
@@ -272,6 +320,23 @@ export function Settings() {
       cancelled = true
     }
   }, [companySocId, canManageCompany])
+
+  useEffect(() => {
+    if (!companySocId || !canManageCompany) {
+      return
+    }
+    let cancelled = false
+    socExpiredAccessApi
+      .get(companySocId)
+      .then((dto) => {
+        if (!cancelled) setExpiredAccessDuration(dto.durationDays ?? 30)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [companySocId, canManageCompany])
+
   const [emailTemplates, setEmailTemplates] = useState<EmailTemplateView[]>([])
   const [templateKey, setTemplateKey] = useState('')
   const [templateSubject, setTemplateSubject] = useState('')
@@ -494,6 +559,25 @@ export function Settings() {
       setError(t('settings.billing.currencyError'))
       return
     }
+    const expiredDefaultValue = Number(expiredDefaultDays)
+    if (isAdmin &&
+        (expiredDefaultDays.trim() === '' || !Number.isInteger(expiredDefaultValue)
+          || expiredDefaultValue < 1 || expiredDefaultValue > 3650)) {
+      setError(t('settings.license.expiredAccess.error'))
+      return
+    }
+    const trialDefaultValue = Number(trialDefaultDays)
+    if (isAdmin &&
+        (trialDefaultDays.trim() === '' || !Number.isInteger(trialDefaultValue)
+          || trialDefaultValue < 1 || trialDefaultValue > 3650)) {
+      setError(t('settings.license.trial.defaultError'))
+      return
+    }
+    if (isAdmin && companySocId != null && detailSubscription?.status === 'TRIAL' &&
+        (!trialStartDate || !trialEndDate || trialEndDate < trialStartDate)) {
+      setError(t('settings.license.trial.error'))
+      return
+    }
     const vatValue = Number(vatRate)
     if (canManageCompany && companySocId != null &&
         (vatRate.trim() === '' || !Number.isFinite(vatValue) || vatValue < 0 || vatValue > 100)) {
@@ -571,6 +655,24 @@ export function Settings() {
       }
       if ((u.backgroundColor || '#bae6fd') !== bgColor) {
         await authApi.updateBackgroundColor(bgColor)
+      }
+      if (isAdmin && (expiredDefaultDays !== savedExpiredDefaultDays || trialDefaultDays !== savedTrialDefaultDays)) {
+        await licenseConfigApi.update({
+          defaultDurationDays: expiredDefaultValue,
+          trialDefaultDays: trialDefaultValue,
+        })
+        setSavedExpiredDefaultDays(expiredDefaultDays)
+        setSavedTrialDefaultDays(trialDefaultDays)
+      }
+      if (isAdmin && companySocId != null &&
+          (trialStartDate !== savedTrialStartDate || trialEndDate !== savedTrialEndDate)) {
+        const updated = await socsApi.updateTrial(companySocId, {
+          startDate: trialStartDate || null,
+          trialEndDate: trialEndDate || null,
+        })
+        setDetailSubscription(updated)
+        setSavedTrialStartDate(trialStartDate)
+        setSavedTrialEndDate(trialEndDate)
       }
       if (canManageCompany && companySocId != null &&
           (leaveDayColor !== savedLeaveDayColor || weekendColor !== savedWeekendColor)) {
@@ -1163,6 +1265,56 @@ export function Settings() {
         </TabPanel>
 
         <TabPanel active={activeTab === 'company'}>
+        {isAdmin && (
+          <div id="settings.license.expiredAccess.section" className="mt-2">
+            <h3 className="text-sm font-semibold text-gray-900" id="settings.license.expiredAccess.title">
+              {t('settings.license.expiredAccess.title')}
+            </h3>
+            <p className="mt-1 text-sm text-gray-500" id="settings.license.expiredAccess.description">
+              {t('settings.license.expiredAccess.description')}
+            </p>
+            <div className="mt-4 max-w-xs">
+              <Field
+                label={t('settings.license.expiredAccess.defaultDurationDays')}
+                id="settings.license.expiredAccess.defaultDurationDays"
+              >
+                <Input
+                  id="settings.license.expiredAccess.defaultDurationDays.input"
+                  type="number"
+                  min={1}
+                  max={3650}
+                  value={expiredDefaultDays}
+                  onChange={(e) => {
+                    setExpiredDefaultDays(e.target.value)
+                    markDirty()
+                  }}
+                />
+              </Field>
+              <p className="mt-1 text-xs text-gray-500" id="settings.license.expiredAccess.hint">
+                {t('settings.license.expiredAccess.hint')}
+              </p>
+              <Field
+                label={t('settings.license.trial.defaultDays')}
+                id="settings.license.trial.defaultDays"
+              >
+                <Input
+                  id="settings.license.trial.defaultDays.input"
+                  type="number"
+                  min={1}
+                  max={3650}
+                  value={trialDefaultDays}
+                  onChange={(e) => {
+                    setTrialDefaultDays(e.target.value)
+                    markDirty()
+                  }}
+                />
+              </Field>
+              <p className="mt-1 text-xs text-gray-500" id="settings.license.trial.defaultHint">
+                {t('settings.license.trial.defaultHint')}
+              </p>
+            </div>
+          </div>
+        )}
         {canManageCompany && isAdmin && (
           <div className="mt-2">
             <Field label={t('settings.company.select')} id="settings.company.select">
@@ -1199,6 +1351,95 @@ export function Settings() {
                 void refreshSocs()
               }}
             />
+          </div>
+        )}
+
+        {canManageCompany && companySocId != null && (
+          <div id="settings.license.company.section" className="mt-8">
+            {(!detailSubscription || detailSubscription.status === 'TRIAL') && (
+              <>
+                <h3 className="text-sm font-semibold text-gray-900" id="settings.license.trial.title">
+                  {t('settings.license.trial.title')}
+                </h3>
+                <p className="mt-1 text-sm text-gray-500" id="settings.license.trial.description">
+                  {t('settings.license.trial.description')}
+                </p>
+              </>
+            )}
+            {(!detailSubscription || detailSubscription.status === 'TRIAL') && (
+            <div className="mt-4 flex flex-wrap gap-4">
+              <Field label={t('settings.license.trial.startDate')} id="settings.license.trial.startDate">
+                <Input
+                  id="settings.license.trial.startDate.input"
+                  type="date"
+                  value={trialStartDate}
+                  disabled={!isAdmin || detailSubscription?.status !== 'TRIAL'}
+                  onChange={(e) => {
+                    setTrialStartDate(e.target.value)
+                    markDirty()
+                  }}
+                />
+              </Field>
+              <Field label={t('settings.license.trial.endDate')} id="settings.license.trial.endDate">
+                <Input
+                  id="settings.license.trial.endDate.input"
+                  type="date"
+                  value={trialEndDate}
+                  disabled={!isAdmin || detailSubscription?.status !== 'TRIAL'}
+                  onChange={(e) => {
+                    setTrialEndDate(e.target.value)
+                    markDirty()
+                  }}
+                />
+              </Field>
+            </div>
+            )}
+            {detailSubscription?.subscriptionStartDate && (
+              <div className="mt-4 flex flex-wrap gap-4">
+                <Field label={t('settings.license.subscription.startDate')} id="settings.license.subscription.startDate">
+                  <Input
+                    id="settings.license.subscription.startDate.value"
+                    type="date"
+                    value={detailSubscription.subscriptionStartDate}
+                    disabled
+                  />
+                </Field>
+                <Field label={t('settings.license.subscription.endDate')} id="settings.license.subscription.endDate">
+                  <Input
+                    id="settings.license.subscription.endDate.value"
+                    type="date"
+                    value={detailSubscription.endDate ?? ''}
+                    disabled
+                  />
+                </Field>
+              </div>
+            )}
+            {(() => {
+              const expirationStart = detailSubscription?.endDate
+                ?? (detailSubscription?.status === 'TRIAL' ? detailSubscription?.trialEndDate : null)
+                ?? ''
+              const expirationEnd = addDaysIso(expirationStart, expiredAccessDuration)
+              return (
+                <div className="mt-4 flex flex-wrap gap-4">
+                  <Field label={t('settings.license.expiration.startDate')} id="settings.license.expiration.startDate">
+                    <Input
+                      id="settings.license.expiration.startDate.value"
+                      type="date"
+                      value={expirationStart}
+                      disabled
+                    />
+                  </Field>
+                  <Field label={t('settings.license.expiration.endDate')} id="settings.license.expiration.endDate">
+                    <Input
+                      id="settings.license.expiration.endDate.value"
+                      type="date"
+                      value={expirationEnd}
+                      disabled
+                    />
+                  </Field>
+                </div>
+              )
+            })()}
           </div>
         )}
 

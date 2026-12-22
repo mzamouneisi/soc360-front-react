@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, waitFor } from '@testing-library/react'
 import { Clients } from './Clients'
 
-const { findAllMock, createMock, addNoteMock, deleteNoteMock, socsFindAllMock } = vi.hoisted(() => ({
+const { roleMock, findAllMock, createMock, addNoteMock, deleteNoteMock, socsFindAllMock } = vi.hoisted(() => ({
+  roleMock: { value: 'RESPONSIBLE_SOC' },
   findAllMock: vi.fn().mockResolvedValue([]),
   createMock: vi.fn().mockResolvedValue({}),
   addNoteMock: vi.fn(),
@@ -11,7 +12,7 @@ const { findAllMock, createMock, addNoteMock, deleteNoteMock, socsFindAllMock } 
 }))
 
 vi.mock('../auth/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 1, role: 'RESPONSIBLE_SOC', socId: 10, pageSize: 3 } }),
+  useAuth: () => ({ user: { id: 1, role: roleMock.value, socId: 10, pageSize: 3 } }),
 }))
 
 vi.mock('../soc/SocContext', () => ({
@@ -43,6 +44,7 @@ vi.mock('../components/dialog', () => ({
 
 afterEach(() => {
   vi.clearAllMocks()
+  roleMock.value = 'RESPONSIBLE_SOC'
   findAllMock.mockResolvedValue([])
   createMock.mockResolvedValue({})
   addNoteMock.mockReset()
@@ -317,5 +319,12 @@ describe('Clients — notes', () => {
 
     fireEvent.change(search, { target: { value: 'introuvable' } })
     expect(document.getElementById('Clients.notes.empty')).toHaveTextContent('Aucun résultat')
+  })
+
+
+  it('autorise un manager à créer un client', async () => {
+    roleMock.value = 'MANAGER'
+    render(<Clients />)
+    await waitFor(() => expect(document.getElementById('Clients.nouveau.client')).not.toBeNull())
   })
 })
