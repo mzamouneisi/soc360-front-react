@@ -180,6 +180,41 @@ async function doUpload<T>(path: string, formData: FormData): Promise<T> {
   return (text ? JSON.parse(text) : undefined) as T
 }
 
+
+function decodeRfc2047(value: string): string {
+  return value.replace(/=\?UTF-8\?([QB])\?([^?]*)\?=/gi, (_, encoding: string, data: string) => {
+    try {
+      if (encoding.toUpperCase() === 'B') {
+        const binary = atob(data)
+        const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
+        return new TextDecoder('utf-8').decode(bytes)
+      }
+      const bytes = data
+        .replace(/_/g, ' ')
+        .replace(/=([0-9A-Fa-f]{2})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+      return new TextDecoder('utf-8').decode(
+        Uint8Array.from(bytes, (char) => char.charCodeAt(0)),
+      )
+    } catch {
+      return data
+    }
+  })
+}
+
+function filenameFromDisposition(disposition: string, fallback: string): string {
+  const star = disposition.match(/filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/i)
+  if (star) {
+    try {
+      return decodeURIComponent(star[1].trim().replace(/^"|"$/g, ''))
+    } catch {
+      // ignore et utilise le filename classique
+    }
+  }
+  const match = disposition.match(/filename\*?\s*=\s*"?([^";]+)"?/i)
+  if (!match) return fallback
+  return decodeRfc2047(match[1].trim()).replace(/^"|"$/g, '')
+}
+
 async function download(path: string, fallbackName: string): Promise<void> {
   beginLoading(path)
   try {
@@ -196,8 +231,7 @@ async function doDownload(path: string, fallbackName: string): Promise<void> {
   }
   const blob = await response.blob()
   const disposition = response.headers.get('Content-Disposition') ?? ''
-  const match = disposition.match(/filename="?([^";]+)"?/)
-  const filename = match ? match[1] : fallbackName
+  const filename = filenameFromDisposition(disposition, fallbackName)
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url

@@ -12,6 +12,7 @@ import { useI18n } from '../i18n'
 import { LanguageSelector } from '../i18n/LanguageSelector'
 import { dialog } from '../components/dialog'
 import { SocBrandLogo } from './SocBrandLogo'
+import { CompanyExportButton } from '../components/CompanyExportButton'
 import { isNavItemVisible } from './navVisibility'
 import { ReadOnlyGuard } from '../license/ReadOnlyGuard'
 
@@ -144,7 +145,7 @@ export function MainLayout() {
   if (!user) return null
 
   const isAdmin = user.role === 'ADMIN'
-  const _LAST_COMMIT_ = '2026_12_22_17_21_11'
+  const _LAST_COMMIT_ = '2026_12_23_16_48_32'
 
   const sections: NavSection[] = [
     {
@@ -262,7 +263,7 @@ export function MainLayout() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header id="app-header" className="flex h-16 shrink-0 items-center justify-between border-b border-gray-200 bg-white px-6">
-          <div>
+          <div className="flex items-center gap-3">
             {isAdmin ? (
               <NavLink
                 id="app.header.dashboard"
@@ -276,6 +277,11 @@ export function MainLayout() {
               </NavLink>
             ) : (
               <SocSelector />
+            )}
+            {user.role === 'RESPONSIBLE_SOC' && (
+              <div id="MainLayout.export.container">
+                <CompanyExportButton iconOnly />
+              </div>
             )}
           </div>
           <div className="flex items-center gap-3">

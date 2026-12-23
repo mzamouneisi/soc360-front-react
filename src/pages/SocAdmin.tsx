@@ -24,7 +24,6 @@ import { Badge, EmptyState, ErrorBlock, LoadingBlock, Modal, PageHeader, Table }
 import { FlagField } from '../components/FlagField'
 import { useCompanyCheck } from '../soc/useCompanyCheck'
 import { dialog } from '../components/dialog'
-import { CompanyExportButton } from '../components/CompanyExportButton'
 import { SocExpiredAccessPanel } from '../components/SocExpiredAccessPanel'
 
 interface EditForm {
@@ -441,9 +440,6 @@ export function SocAdmin({ scope = 'mine' }: { scope?: 'mine' | 'all' }) {
         }
         actions={
           <>
-            {user?.role === 'RESPONSIBLE_SOC' && (
-              <CompanyExportButton />
-            )}
             <RefreshButton onClick={reload} variant="primary" />
             <IconButton icon="add" label={tr('SocAdmin.nouvelle.societe')} variant="new" onClick={() => setAddOpen(true)} id="SocAdmin.nouvelle.societe" />
             {isAdmin && (

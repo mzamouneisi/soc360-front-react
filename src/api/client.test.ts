@@ -181,4 +181,26 @@ describe('api client', () => {
       expect(createObjectURL).toHaveBeenCalledTimes(1)
     })
   })
+    it('décode un nom de fichier RFC 2047 (encoded-word) et filename*', async () => {
+      const createObjectURL = vi.fn(() => 'blob:fake')
+      const revokeObjectURL = vi.fn()
+      vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL })
+      let downloaded = ''
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+        downloaded = this.download
+      })
+
+      fetchMock.mockResolvedValue(downloadResponse({
+        get: () => 'attachment; filename="=?UTF-8?Q?export-societe-33-20261223-105558.zip?="',
+      }))
+      await api.download('/company-export/download', 'fallback.zip')
+      expect(downloaded).toBe('export-societe-33-20261223-105558.zip')
+
+      fetchMock.mockResolvedValue(downloadResponse({
+        get: () => "attachment; filename*=UTF-8''export%20societe.zip",
+      }))
+      await api.download('/company-export/download', 'fallback.zip')
+      expect(downloaded).toBe('export societe.zip')
+    })
+
 })

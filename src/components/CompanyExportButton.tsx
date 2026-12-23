@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { tr } from '../i18n/translate'
 import { companyExportApi, type CompanyExportRequestDto } from '../api/license'
 import { ApiError } from '../api/client'
-import { Button, Spinner } from './ui'
+import { Button, IconButton, Spinner } from './ui'
 
-export function CompanyExportButton() {
+export function CompanyExportButton({ iconOnly = false }: { iconOnly?: boolean }) {
   const [request, setRequest] = useState<CompanyExportRequestDto | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -73,13 +73,28 @@ export function CompanyExportButton() {
     }
   }
 
+  if (iconOnly) {
+    return (
+      <IconButton
+        id="License.export.button"
+        icon="download"
+        label={tr('License.export.button')}
+        variant="primary"
+        data-readonly-allow="true"
+        disabled={busy}
+        loading={busy}
+        onClick={() => void launch(request?.status === 'FAILED')}
+      />
+    )
+  }
+
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className="inline-flex flex-wrap items-center justify-start gap-2">
       <Button
         id="License.export.button"
         type="button"
         variant="primary"
-        className="!w-auto"
+        className="!w-auto max-w-full whitespace-normal text-center"
         data-readonly-allow="true"
         disabled={busy}
         onClick={() => void launch(request?.status === 'FAILED')}
@@ -109,7 +124,7 @@ export function CompanyExportButton() {
         <Button
           id="License.export.retry"
           type="button"
-          className="!w-auto"
+          className="!w-auto max-w-full whitespace-normal text-center"
           data-readonly-allow="true"
           onClick={() => void launch(true)}
         >
