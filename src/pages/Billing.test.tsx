@@ -4,10 +4,11 @@ import { Billing } from './Billing'
 import { formatDate, formatMoney } from '../lib/format'
 import type { ActivityDto, BillingDocumentDto } from '../api/types'
 
-const { createMock, listMock, activitiesMock, duplicateMock, clientsMock, sendPreviewMock, sendMock, getByIdMock, updateMock, cancelMock, promptMock } = vi.hoisted(() => ({
+const { createMock, listMock, activitiesMock, projectsMock, duplicateMock, clientsMock, sendPreviewMock, sendMock, getByIdMock, updateMock, cancelMock, promptMock } = vi.hoisted(() => ({
   createMock: vi.fn(),
   listMock: vi.fn().mockResolvedValue([]),
   activitiesMock: vi.fn().mockResolvedValue([]),
+  projectsMock: vi.fn().mockResolvedValue([]),
   duplicateMock: vi.fn(),
   clientsMock: vi.fn().mockResolvedValue([]),
   sendPreviewMock: vi.fn(),
@@ -83,7 +84,7 @@ vi.mock('../api/activities', () => ({
 }))
 
 vi.mock('../api/projects', () => ({
-  projectsApi: { findAll: vi.fn().mockResolvedValue([]) },
+  projectsApi: { findAll: projectsMock },
 }))
 
 vi.mock('../api/clients', () => ({
@@ -104,6 +105,7 @@ afterEach(() => {
   vi.clearAllMocks()
   listMock.mockResolvedValue([])
   activitiesMock.mockResolvedValue([])
+  projectsMock.mockResolvedValue([])
   clientsMock.mockResolvedValue([])
 })
 
@@ -576,12 +578,28 @@ describe('Billing — TVA par défaut', () => {
     expect(document.getElementById('Billing.form.activity')).not.toBeNull()
   })
 
-  it('ne propose que les activités de type MISSION', async () => {
+  it('ne propose que les activités de type MISSION des projets de clients de la société', async () => {
+    clientsMock.mockResolvedValue([
+      { id: 7, name: 'Client Societe', active: true, lastNoteDate: null, noteHistory: [] },
+      { id: 8, name: 'Client Autre', active: true, lastNoteDate: null, noteHistory: [] },
+    ] as never)
+    projectsMock.mockResolvedValue([
+      { id: 50, name: 'Projet Alpha', active: true, client: { id: 7, name: 'Client Societe' } },
+      { id: 51, name: 'Projet Autre', active: true, client: { id: 99, name: 'Client Hors Societe' } },
+    ] as never)
     activitiesMock.mockResolvedValue([
       {
         id: 30, name: 'Mission Alpha', description: null, price: 100, currency: 'EUR',
         startDate: null, endDate: null, type: { id: 1, code: 'MISSION', labelFr: 'Mission' },
-        project: null, consultant: null, soc: null, active: true, regie: true, indispo: false,
+        project: { id: 50, name: 'Projet Alpha', clientId: 7, clientName: 'Client Societe' },
+        consultant: null, soc: null, active: true, regie: true, indispo: false,
+        weekendAllowed: false, holidayAllowed: false,
+      },
+      {
+        id: 32, name: 'Mission Autre Societe', description: null, price: 100, currency: 'EUR',
+        startDate: null, endDate: null, type: { id: 1, code: 'MISSION', labelFr: 'Mission' },
+        project: { id: 51, name: 'Projet Autre', clientId: 99, clientName: 'Client Hors Societe' },
+        consultant: null, soc: null, active: true, regie: true, indispo: false,
         weekendAllowed: false, holidayAllowed: false,
       },
       {
@@ -603,6 +621,7 @@ describe('Billing — TVA par défaut', () => {
     const select = document.getElementById('Billing.form.activity') as HTMLSelectElement
     const labels = Array.from(select.options).map((option) => option.textContent)
     expect(labels).toContain('Mission Alpha')
+    expect(labels).not.toContain('Mission Autre Societe')
     expect(labels).not.toContain('Congé payé')
   })
 

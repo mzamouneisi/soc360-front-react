@@ -72,8 +72,20 @@ export function Billing() {
     () => (socId ? clientsApi.findAll(socId) : Promise.resolve([])),
     [socId],
   )
-  // Seules les activités de type MISSION peuvent être facturées (pas les congés/formations).
-  const missionActivities = (activities ?? []).filter((a) => a.type?.code === 'MISSION')
+  // Seules les activités de type MISSION rattachées à un projet dont le client appartient
+  // à la société sélectionnée peuvent être facturées (pas les congés/formations ni les
+  // missions d'une autre société).
+  const selectedClientIds = new Set((clients ?? []).map((c) => c.id))
+  const missionProjectIds = new Set(
+    (projects ?? [])
+      .filter((p) => p.client?.id != null && selectedClientIds.has(p.client.id))
+      .map((p) => p.id),
+  )
+  const missionActivities = (activities ?? []).filter(
+    (a) => a.type?.code === 'MISSION'
+      && a.project?.id != null
+      && missionProjectIds.has(a.project.id),
+  )
   const { data: generateMonths, reload: reloadGenerateMonths } = useAsync(
     () => (socId ? billingApi.generateMonths(socId) : Promise.resolve([])),
     [socId],
