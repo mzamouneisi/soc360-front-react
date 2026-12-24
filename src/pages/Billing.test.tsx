@@ -844,3 +844,29 @@ describe('Billing — TVA par défaut', () => {
     expect(document.getElementById('Billing.view.history.2')).toHaveTextContent('client@test.fr')
   })
 })
+
+describe('Billing — ouverture depuis une notification', () => {
+  afterEach(() => {
+    window.history.replaceState({}, '', '/')
+  })
+
+  it('ouvre le document ciblé par documentId', async () => {
+    window.history.replaceState({}, '', '/devis-factures?documentId=1')
+    getByIdMock.mockResolvedValue(quote)
+
+    render(<Billing />)
+
+    await waitFor(() => expect(getByIdMock).toHaveBeenCalledWith(1))
+    await waitFor(() => expect(document.getElementById('Billing.view.history')).not.toBeNull())
+  })
+
+  it('affiche un message si le document n’est plus accessible', async () => {
+    window.history.replaceState({}, '', '/devis-factures?documentId=99')
+    getByIdMock.mockRejectedValue(new Error('Document introuvable'))
+
+    render(<Billing />)
+
+    await waitFor(() => expect(document.getElementById('Billing.openDocumentError')).not.toBeNull())
+    expect(document.getElementById('Billing.openDocumentError')).toHaveTextContent("Ce document n'est plus accessible.")
+  })
+})

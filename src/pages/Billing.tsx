@@ -163,6 +163,7 @@ export function Billing() {
       ?? (clients ?? []).find((c) => c.name === selectedMission?.project?.clientName) ?? null
 
   const [viewing, setViewing] = useState<BillingDocumentDto | null>(null)
+  const [openDocError, setOpenDocError] = useState<string | null>(null)
   const [viewSaving, setViewSaving] = useState(false)
   const [viewError, setViewError] = useState<string | null>(null)
   const [editStatus, setEditStatus] = useState<BillingDocumentStatus>('DRAFT')
@@ -389,6 +390,54 @@ export function Billing() {
     setEditLines(doc.lines.map((l) => ({ description: l.description, quantity: String(l.quantity), unitPrice: String(l.unitPrice) })))
   }
 
+  useEffect(() => {
+    let cancelled = false
+    const openFromLink = (rawId: string | null) => {
+      if (!rawId) return
+      const id = Number(rawId)
+      if (!Number.isFinite(id)) return
+      setOpenDocError(null)
+      billingApi
+        .getById(id)
+        .then((doc) => {
+          if (!cancelled) openView(doc)
+        })
+        .catch((err) => {
+          if (cancelled) return
+          const message = err instanceof ApiError && err.status === 404
+            ? "Ce document n'est plus accessible."
+            : err instanceof ApiError
+              ? err.message
+              : "Ce document n'est plus accessible."
+          setOpenDocError(message)
+        })
+    }
+    const params = new URLSearchParams(window.location.search)
+    const queryDocumentId = params.get('documentId')
+    const storedDocumentId = sessionStorage.getItem('soc360.openBillingDocument')
+    const documentIdToOpen = queryDocumentId ?? storedDocumentId
+    if (documentIdToOpen) {
+      sessionStorage.removeItem('soc360.openBillingDocument')
+      openFromLink(documentIdToOpen)
+      if (queryDocumentId) {
+        window.history.replaceState({}, '', window.location.pathname)
+      }
+    }
+    const onOpenDocument = (event: Event) => {
+      const detail = (event as CustomEvent<{ documentId?: string }>).detail
+      if (detail?.documentId) {
+        sessionStorage.removeItem('soc360.openBillingDocument')
+      }
+      openFromLink(detail?.documentId ?? null)
+    }
+    window.addEventListener('soc360:open-billing-document', onOpenDocument)
+    return () => {
+      cancelled = true
+      window.removeEventListener('soc360:open-billing-document', onOpenDocument)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   function buildEditPayload() {
     const lines: BillingLineRequest[] = editLines
       .filter((l) => l.description.trim())
@@ -602,6 +651,7 @@ export function Billing() {
         </Field>
       </div>
 
+      {openDocError && <div className="mb-4"><ErrorBlock id="Billing.openDocumentError" message={openDocError} /></div>}
       {error && <ErrorBlock id="Billing.error" message={error} />}
       {loading && <LoadingBlock />}
 

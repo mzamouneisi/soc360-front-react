@@ -99,7 +99,17 @@ export function NotificationBell() {
       setUnread((n) => Math.max(0, n - 1))
     }
     if (notification.link) {
+      const raw = new URLSearchParams(notification.link.split('?')[1] ?? '').get('documentId')
+      if (raw) {
+        sessionStorage.setItem('soc360.openBillingDocument', raw)
+      }
       navigate(notification.link)
+      if (raw) {
+        window.dispatchEvent(new CustomEvent('soc360:open-billing-document', { detail: { documentId: raw } }))
+        window.setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('soc360:open-billing-document', { detail: { documentId: raw } }))
+        }, 0)
+      }
     }
   }
 
@@ -123,6 +133,7 @@ export function NotificationBell() {
           title={tr('NotificationBell.intervalle.de.rafraichissement.secondes')}
         />
         <button
+          data-readonly-allow="true"
           onClick={toggle}
           className="relative rounded-md p-2 text-gray-500 transition hover:bg-gray-100 hover:text-gray-700"
           title={tr('NotificationBell.notifications')}
@@ -159,13 +170,24 @@ export function NotificationBell() {
             {items.map((n) => (
               <button
                 key={n.id}
+                id={`NotificationBell.item.${n.id}`}
+                data-readonly-allow="true"
                 onClick={() => openItem(n)}
                 className={`block w-full border-b border-gray-100 px-4 py-3 text-left transition hover:bg-gray-50 ${
                   n.read ? 'opacity-70' : ''
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <p className="text-sm font-medium text-gray-900">{n.title}</p>
+                  <p className="text-sm text-gray-900">
+                    {!n.read && (
+                      <span
+                        id={`NotificationBell.item.${n.id}.unread`}
+                        title={tr('Dashboard.notifications.non.lues')}
+                        className="mr-1.5 inline-block h-2 w-2 rounded-full bg-brand-600 align-middle"
+                      />
+                    )}
+                    <span className={n.read ? 'font-medium' : 'font-semibold'}>{n.title}</span>
+                  </p>
                   <Badge kind={statusBadge(n.type)}>{n.type}</Badge>
                 </div>
                 {n.body && <p className="mt-1 line-clamp-2 text-sm text-gray-500">{n.body}</p>}
